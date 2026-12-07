@@ -11,7 +11,7 @@
 </head>
 <body class="is-door">
 
-<canvas id="sky" tabindex="0" aria-label="책이 건네진 길을 그린 지도입니다. 끌어서 움직이고, 휠이나 두 손가락으로 확대합니다. 화살표와 더하기, 빼기 글쇠로도 움직입니다.">
+<canvas id="sky" tabindex="0" aria-label="책이 건네진 길을 그린 지도입니다. 끌어서 돌려 보고, 휠이나 두 손가락으로 확대합니다. 화살표 글쇠로 돌리고, Shift와 화살표로 옮기고, 더하기와 빼기로 확대합니다.">
   <ul id="sky-list"></ul>
 </canvas>
 
@@ -43,6 +43,7 @@
 </nav>
 
 <div class="view" role="group" aria-label="지도 보기">
+  <button type="button" id="z-dim" class="z-dim" aria-label="평면으로 보기"><span aria-hidden="true">2D</span></button>
   <button type="button" id="z-in" aria-label="확대">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13" /></svg>
   </button>

@@ -193,6 +193,17 @@
   $('#z-in').addEventListener('click', function () { U.zoomBy(1.4); });
   $('#z-out').addEventListener('click', function () { U.zoomBy(1 / 1.4); });
   $('#z-home').addEventListener('click', function () { U.home(); });
+  /* 입체와 평면. 단추에는 누르면 바뀔 쪽을 적는다 */
+  var dimBtn = $('#z-dim');
+  function syncDim() {
+    var solid = U.isSolid();
+    dimBtn.firstChild.textContent = solid ? '2D' : '3D';
+    dimBtn.setAttribute('aria-label', solid ? '평면으로 보기' : '입체로 보기');
+    $('#sky').setAttribute('aria-label', '책이 건네진 길을 그린 지도입니다. ' + (solid
+      ? '끌어서 돌려 보고, 휠이나 두 손가락으로 확대합니다. 화살표 글쇠로 돌리고, Shift와 화살표로 옮기고, 더하기와 빼기로 확대합니다.'
+      : '끌어서 움직이고, 휠이나 두 손가락으로 확대합니다. 화살표와 더하기, 빼기 글쇠로도 움직입니다.'));
+  }
+  dimBtn.addEventListener('click', function () { U.setSolid(!U.isSolid()); syncDim(); });
 
   /* fromReader: 책 화면이 읽던 자리와 함께 따로 저장하므로 여기서는 저장하지 않는다 */
   function setProgress(v, quiet, fromReader) {
@@ -314,6 +325,9 @@
     world.pendings.forEach(function (p) { U.addPending(p); });
     U.home(0); settle();
     setProgress(world.me.progress || 0, true);
+    try {   /* 입체 지도를 처음 보는 사람에게 한 번만 */
+      if (U.isSolid() && !localStorage.getItem('al-turn-hint')) { localStorage.setItem('al-turn-hint', '1'); setTimeout(function () { note('지도를 끌면 우주를 돌려 볼 수 있습니다. 오른쪽 아래 2D 단추로 평면 지도로 돌아갑니다.', 7000); }, 900); }
+    } catch (e) { /* 저장소가 막혀 있으면 알리지 않는다 */ }
     myPlace = world.me.place || 0;
     $('#demo-read').value = pct(myProgress); $('#demo-read-out').textContent = pct(myProgress) + '%';
   }
@@ -377,7 +391,7 @@
   S.start().then(function (r) {
     world = r.world || null;
     if (world) { myId = world.meId; amAuthor = world.isAuthor; }
-    U.init($('#sky'), world ? world.people : []);
+    U.init($('#sky'), world ? world.people : []); syncDim();
     if (r.state === 'in') enterIn();
     else if (r.state === 'invited') showDoor();
     else showClosed(r.state);
