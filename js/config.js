@@ -4,6 +4,6 @@
    비워 두거나 주소 끝에 ?demo를 붙이면 시연용 우주가 열린다. */
 window.Al = window.Al || {};
 window.Al.CONFIG = {
-  supabaseUrl: '',
-  supabaseKey: ''
+  supabaseUrl: 'https://jaywiesakfhgxlqmahoi.supabase.co',
+  supabaseKey: 'sb_publishable_rdARplQpWYTRhLfQpe35pA_jqtMhNgi'
 };
