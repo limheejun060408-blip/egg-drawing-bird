@@ -467,10 +467,14 @@
   /* ── 홈 화면에 두기 ───────────────────────────────── */
   var UA = navigator.userAgent || '';
   var inKakao = /KAKAOTALK/i.test(UA), inOtherApp = !inKakao && /Instagram|FBAN|FBAV|Line\/|NAVER\(inapp|DaumApps|everytimeApp|; wv\)/i.test(UA);
-  var isIOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), isAndroid = /Android/i.test(UA);
+  var isIOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), isAndroid = /Android/i.test(UA), inSamsung = /SamsungBrowser/i.test(UA);
   var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   var installEvt = null, pin = $('#pin'), pinBtn = $('#pin-home');
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; if (!pin.hidden) openPin(); });
+  /* 갤럭시(삼성 인터넷·크롬)가 '앱 설치'를 띄우려면 서비스 워커가 있어야 한다 */
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* 설치만 못 할 뿐 */ }); });
+  }
   window.addEventListener('appinstalled', function () { installEvt = null; closePin(); note('홈 화면에 두었습니다. 이제 아이콘으로 바로 들어옵니다.'); });
   function canPin() { return !standalone && (isIOS || isAndroid || inKakao || inOtherApp || /[?&]pin\b/.test(location.search)); }
   function copyText(t, b, label) {
@@ -501,8 +505,10 @@
         var ev = installEvt; installEvt = null;
         ev.prompt(); ev.userChoice.then(function (c) { if (c && c.outcome !== 'accepted') installEvt = ev; });
       }));
+    } else if (isAndroid && inSamsung) {
+      box.appendChild(steps(['아래쪽 맨 오른쪽의 ≡ 메뉴를 누릅니다. (주소창에 내려받기 모양 단추가 보이면 그것을 눌러도 됩니다.)', '‘현재 페이지 추가’를 고릅니다.', '‘홈 화면’을 누르고 ‘추가’를 누릅니다.']));
     } else if (isAndroid) {
-      box.appendChild(steps(['오른쪽 위의 ⋮ 메뉴를 누릅니다.', '‘홈 화면에 추가’ 또는 ‘앱 설치’를 고릅니다.', '‘추가’나 ‘설치’를 누릅니다.']));
+      box.appendChild(steps(['오른쪽 위의 ⋮ 메뉴를 누릅니다.', '‘앱 설치’ 또는 ‘홈 화면에 추가’를 고릅니다.', '‘설치’나 ‘추가’를 누릅니다.']));
     } else {
       box.appendChild(el('p', null, '휴대폰에서 초대 주소를 열면 홈 화면에 둘 수 있습니다. 컴퓨터에서는 이 화면을 즐겨찾기에 넣어 두십시오.'));
     }
