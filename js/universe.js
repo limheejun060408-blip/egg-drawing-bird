@@ -172,6 +172,10 @@
   /* 내 행성과 나를 건넨 사람이 한 화면에 들어오는 배율 */
   function homeK() {
     var me = byId[meId]; if (!me) return 1.15;
+    if (me.id === 'author') {   /* 지은이는 우주 전체가 한눈에 들어오게 */
+      var far = 160; nodes.concat(pending).forEach(function (n) { far = Math.max(far, Math.hypot(n.x - me.x, n.y - me.y) + 50); });
+      return clamp((Math.min(W, H) * 0.46) / far, K_MIN, 1.15);
+    }
     var p = byId[me.parent], d = p ? Math.hypot(me.x - p.x, me.y - p.y) : 130;
     return clamp((Math.min(W, H) * 0.36) / d, 0.9, 1.75);
   }
@@ -406,10 +410,11 @@
   }
 
   /* ── 바깥에서 쓰는 것들 ───────────────────────────── */
-  U.init = function (canvas) {
+  /* people: 지은이를 뺀 이어진 사람들. 건넨 사람이 먼저 오도록 정렬되어 있어야 한다 */
+  U.init = function (canvas, people) {
     cv = canvas; ctx = cv.getContext('2d'); resize(); makeStars();
     makeNode({ id: 'author', name: Al.AUTHOR.mapName });
-    Al.people.forEach(makeNode);
+    (people || []).forEach(function (p) { if (byId[p.parent]) makeNode(p); });
     nodes.forEach(sizeOf);
     layout(); bind();
     Al.REL_ORDER.forEach(function (t) { for (var v = 0; v < P.VARIANTS; v++) P.get(t, v); });
@@ -427,7 +432,7 @@
     camTo(cam.x, cam.y, clamp(cam.k * f, K_MIN, K_MAX), 320, easeOut);
   };
   /* 내 자리로: 언제든 내 행성이 가운데 */
-  U.home = function (dur) { var me = byId[meId] || byId[Al.DEMO.inviter]; return camTo(me.x, me.y, homeK(), dur == null ? 900 : dur); };
+  U.home = function (dur, focus) { var me = byId[meId] || byId[focus] || byId.author; return camTo(me.x, me.y, homeK(), dur == null ? 900 : dur); };
   U.centerOn = function (id, o) { o = o || {}; var n = U.node(id); if (!n) return Promise.resolve(); return camTo(n.x, n.y, o.k || cam.k, o.dur == null ? 700 : o.dur, null, o.ox, o.oy); };
   U.setOffset = function (ox, oy, dur) { var me = byId[meId]; return camTo(me ? me.x : cam.x, me ? me.y : cam.y, cam.k, dur == null ? 600 : dur, null, ox, oy); };
   U.setProgress = function (id, v) { var n = byId[id]; if (n) n.progress = clamp(v, 0, 1); };
@@ -468,9 +473,15 @@
     if (!ghost) { ghost = { id: '_ghost', seed: 777, variant: 0, path: null }; var s = findSpot(me, 0); ghost.x = s.x; ghost.y = s.y; }
     ghost.name = g.name; ghost.rel = g.rel || 'friend'; ghost.plain = !g.rel;
   };
+  /* 이미 우주에 있는 행성을 '나'로 삼는다(다시 들어온 사람) */
+  U.setMe = function (id) {
+    var n = byId[id]; if (!n) return;
+    meId = id; n.egg = 1;
+    nodes.forEach(function (c) { if (c.id === id || c.parent === id) buildEdge(c); });
+  };
   U.addPending = function (g) {
     var me = byId[meId], spot = ghost ? { x: ghost.x, y: ghost.y } : findSpot(me, 0);
-    var p = { id: 'inv' + (pending.length + 1) + '_' + Date.now().toString(36), name: g.name, rel: g.rel, parent: meId, x: spot.x, y: spot.y, r: 16, seed: 500 + pending.length * 13, variant: 0, path: null, isPending: true };
+    var p = { id: g.id || 'inv' + (pending.length + 1) + '_' + Date.now().toString(36), name: g.name, rel: g.rel, parent: meId, x: spot.x, y: spot.y, r: 16, seed: 500 + pending.length * 13, variant: 0, path: null, isPending: true };
     ghost = null; pending.push(p); return p;
   };
   U.removePending = function (id) { pending = pending.filter(function (p) { return p.id !== id; }); if (selectedId === id) U.select(null); };

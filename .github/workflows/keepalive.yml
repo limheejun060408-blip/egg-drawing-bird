@@ -1,0 +1,55 @@
+# 우주 깨워 두기
+#
+# Supabase 무료 요금제는 일주일 동안 데이터베이스가 조용하면 프로젝트를 멈춘다.
+# 이 일은 이틀마다 데이터베이스에 한 줄을 써서, 읽는 사람이 없는 주에도 우주가 깨어 있게 한다.
+#
+# GitHub는 공개 저장소에서 60일 동안 아무 변화가 없으면 예약된 일을 꺼 버린다.
+# 그래서 매번 끝에 이 일을 스스로 다시 켜서, 그 60일 시계를 처음으로 돌린다.
+#
+# 깨우기에 실패하면(이미 멈췄거나 주소가 틀렸을 때) 이 일이 실패로 끝나고,
+# GitHub가 저장소 주인에게 메일로 알린다.
+
+name: 우주 깨워 두기
+
+on:
+  schedule:
+    - cron: '23 3 */2 * *'   # 이틀마다, 한국 시간 낮 12시 23분 무렵
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: js/config.js
+          sparse-checkout-cone-mode: false
+
+      - name: 데이터베이스 깨우기
+        run: |
+          URL=$(grep -oP "supabaseUrl:\s*'\K[^']*" js/config.js || true)
+          KEY=$(grep -oP "supabaseKey:\s*'\K[^']*" js/config.js || true)
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "js/config.js에 Supabase 주소가 아직 없어 건너뜁니다."
+            exit 0
+          fi
+          for i in 1 2 3; do
+            code=$(curl -s -o out.json -w '%{http_code}' -X POST "${URL%/}/rest/v1/rpc/keepalive" \
+              -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}' || echo 000)
+            echo "시도 $i: HTTP $code $(head -c 200 out.json 2>/dev/null)"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 30
+          done
+          echo "::error::데이터베이스를 깨우지 못했습니다. Supabase 대시보드에서 프로젝트가 멈췄는지 확인해 주십시오."
+          exit 1
+
+      - name: 이 일이 꺼지지 않게 다시 켜기
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keepalive.yml/enable"

@@ -84,14 +84,25 @@
     <p class="lead" id="invite-done-lead"></p>
     <div class="addr">
       <span id="inv-addr"></span>
-      <button class="btn btn-ink" type="button" id="inv-copy">주소 복사</button>
+      <div class="addr-acts">
+        <button class="btn btn-ink" type="button" id="inv-copy">주소 복사</button>
+        <button class="btn btn-ink" type="button" id="inv-share" hidden>보내기</button>
+      </div>
     </div>
-    <p class="fine demo-fine">시연용 주소입니다. 실제로 보내는 일은 저장소를 붙인 뒤에 됩니다.</p>
+    <p class="fine demo-fine" id="inv-demo-fine">시연용 주소라 열리지 않습니다.</p>
     <button class="btn btn-main" type="button" id="inv-back">지도로 돌아가기</button>
   </div>
 </section>
 
-<div class="door" id="door" role="dialog" aria-modal="true" aria-labelledby="door-h">
+<div class="door" id="closed" hidden role="dialog" aria-modal="true" aria-labelledby="closed-h">
+  <div class="slip invitation closed-slip">
+    <h2 id="closed-h" tabindex="-1">이 책은 누군가에게서 건네받아야 열립니다.</h2>
+    <p class="byline">「알을 그리는 새」 · 임희준 지음</p>
+    <p class="body" id="closed-body">이곳은 이 책을 건네받은 사람들이 선으로 이어진 우주입니다. 책을 건넨 사람이 보내 준 초대 주소로 들어와 주십시오.</p>
+  </div>
+</div>
+
+<div class="door" id="door" hidden role="dialog" aria-modal="true" aria-labelledby="door-h">
   <form class="slip invitation" id="door-form" novalidate>
     <canvas class="invitation-planet" id="door-planet" aria-hidden="true"></canvas>
     <h2 id="door-h" tabindex="-1"><span id="door-from"></span> 님이 당신을 <em id="door-rel"></em> 부르며 이&nbsp;책을 건넸습니다.</h2>
@@ -111,7 +122,7 @@
   </form>
 </div>
 
-<details class="demo" id="demo">
+<details class="demo" id="demo" hidden>
   <summary>시연용 조작</summary>
   <div class="demo-body">
     <label for="demo-read">내가 읽은 분량 <output id="demo-read-out" for="demo-read">0%</output></label>
@@ -123,9 +134,11 @@
 
 <div class="notes" id="notes" aria-live="polite"></div>
 
+<script src="js/config.js"></script>
 <script src="js/data.js"></script>
 <script src="js/planets.js"></script>
 <script src="js/universe.js"></script>
+<script src="js/source.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>
