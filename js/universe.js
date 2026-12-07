@@ -39,7 +39,8 @@
 
   /* ── 투영: 세계의 한 점을 화면으로 ─────────────────── */
   var cY = 1, sY = 0, cP = 1, sP = 0, DIST = FOCAL;
-  var PX = 0, PY = 0, PS = 1, PD = FOCAL;
+  var PX = 0, PY = 0, PS = 1, PD = FOCAL, QX = 0, QY = 0;   /* QX, QY: 원근을 입히기 전 눈 기준 자리 */
+  var EGG_H = STAR_R * 1.15;   /* 가운데 알의 높이의 절반 */
   function setupView() { cY = Math.cos(cam.yaw); sY = Math.sin(cam.yaw); cP = Math.cos(cam.pitch); sP = Math.sin(cam.pitch); DIST = FOCAL / cam.k; }
   /* PX, PY: 화면 자리. PS: 그 깊이에서 세계 한 칸이 몇 화소인지. PD: 눈에서의 거리. 눈 뒤로 넘어가면 거짓 */
   /* yaw는 원반(지도 바닥)을 제 축으로 돌리는 각, pitch는 원반을 앞으로 눕히는 각 */
@@ -47,11 +48,11 @@
     var dx = x - cam.x, dy = y - cam.y, dz = (z - cam.z) * cam.zf;
     var X = dx * cY - dy * sY, Y1 = dx * sY + dy * cY;
     var Y = Y1 * cP - dz * sP, d = DIST + Y1 * sP + dz * cP;
-    PD = d; if (d < NEAR) d = NEAR;
+    PD = d; QX = X; QY = Y; if (d < NEAR) d = NEAR;
     PS = FOCAL / d; PX = W / 2 + cam.ox + X * PS; PY = H / 2 + cam.oy + Y * PS;
     return PD >= NEAR;
   }
-  function projNode(n) { n.vis = proj(n.x, n.y, n.z || 0); n.px = PX; n.py = PY; n.ps = PS; n.pd = PD; return n.vis; }
+  function projNode(n) { n.vis = proj(n.x, n.y, n.z || 0); n.px = PX; n.py = PY; n.ps = PS; n.pd = PD; n.qx = QX; n.qy = QY; return n.vis; }
   /* 멀리 있는 것일수록 옅게. 평면에서는 모두 같은 거리라 그대로 */
   function fog(d) { return clamp(1 - (d - DIST) / (DIST * 1.5), 0.3, 1); }
   /* 화면에서 (a, b)만큼 옮기려면 세계에서 얼마나 옮겨야 하는지 */
@@ -91,7 +92,7 @@
   /* 선이 행성에 닿기 전에 멈추는 거리(화면 화소). 표지의 알처럼 선은 끝까지 닫히지 않는다 */
   function standoff(n, ang) {
     var s = n.ps;
-    if (n.id === 'author') return STAR_R * s + 10;
+    if (n.id === 'author') return P.eggReach(ang) * EGG_H * s + 10;
     if (n.id === meId) return eggRho[Math.floor(((ang + Math.PI) / 6.2832) * 72) % 72] * n.r * EGG * s + 5;
     if (n.isPending || n === ghost) return 20 * s;
     return (n.r + (n.review ? n.r * 0.95 : 0)) * s + 5;
@@ -280,6 +281,31 @@
         else { ctx.beginPath(); ctx.arc(x, y, s.s * 0.5, 0, 6.2832); ctx.fill(); }
       }
     }
+    drawMeteors(t);
+  }
+
+  /* 별똥별: 몇 초에 한 번, 먼 하늘을 비스듬히 그으며 떨어진다 */
+  var meteors = [], nextMeteor = 0;
+  function drawMeteors(t) {
+    if (RM) return;
+    if (!nextMeteor || t - nextMeteor > 30) nextMeteor = t + 2.5 + Math.random() * 4;   /* 처음이거나 오래 숨어 있다 돌아왔을 때 */
+    if (t >= nextMeteor) {
+      var dir = Math.random() < 0.5 ? -1 : 1, a = 0.38 + Math.random() * 0.42, v = 540 + Math.random() * 420;
+      meteors.push({ t0: t, x: W * (dir > 0 ? 0.05 + Math.random() * 0.6 : 0.35 + Math.random() * 0.6), y: H * Math.random() * 0.42,
+        vx: dir * Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.65 + Math.random() * 0.45, len: 90 + Math.random() * 90, a: 0.55 + Math.random() * 0.35 });
+      nextMeteor = t + 4 + Math.random() * 9;
+    }
+    for (var i = meteors.length - 1; i >= 0; i--) {
+      var m = meteors[i], e = t - m.t0, u = e / m.life;
+      if (u >= 1 || u < 0) { meteors.splice(i, 1); continue; }
+      var hx = m.x + m.vx * e, hy = m.y + m.vy * e, sp = Math.hypot(m.vx, m.vy), tl = m.len * Math.min(1, u * 2.5);
+      var tx = hx - m.vx / sp * tl, ty = hy - m.vy / sp * tl, al = m.a * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.15)), 0.7);
+      var g = ctx.createLinearGradient(hx, hy, tx, ty);
+      g.addColorStop(0, 'rgba(255,246,226,' + al.toFixed(3) + ')'); g.addColorStop(0.25, 'rgba(255,226,180,' + (al * 0.45).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,214,170,0)');
+      ctx.strokeStyle = g; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,248,232,' + (al * 0.9).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(hx, hy, 1.3, 0, 6.2832); ctx.fill();
+    }
   }
   function drawStar(n, t) {
     var fl = RM ? 1 : 1 + 0.035 * Math.sin(t * 1.3) + 0.02 * Math.sin(t * 3.7 + 1), g, x = n.px, y = n.py, s = n.ps, R = STAR_R * s;
@@ -291,9 +317,7 @@
     g.addColorStop(0, 'rgba(255,220,160,0.6)'); g.addColorStop(0.42, 'rgba(255,186,110,0.19)'); g.addColorStop(1, 'rgba(255,170,90,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R * 2.5 * fl, 0, 6.2832); ctx.fill();
     ctx.restore();
-    g = ctx.createRadialGradient(x - 5 * s, y - 6 * s, 0, x, y, R);
-    g.addColorStop(0, '#fbeed6'); g.addColorStop(0.55, '#f5dcab'); g.addColorStop(0.9, '#eabb78'); g.addColorStop(1, '#d99d58');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, 6.2832); ctx.fill();
+    P.egg(ctx, x, y, EGG_H * s);
   }
   function drawEgg(n) {
     var R = n.r * EGG * n.ps, cx = n.px, cy = n.py, cnt = eggPts.length / 2, upto = Math.floor((cnt - 1) * n.egg), i, w = Math.pow(n.ps, 0.5);
@@ -346,7 +370,7 @@
       else if (items[i].k === 3) drawInviteLine(n, me);
       else drawInvite(n, star);
     }
-    if (star.vis) label(star.name, star.px, star.py + STAR_R * star.ps + 7, 14, 1, 600);
+    if (star.vis) label(star.name, star.px, star.py + EGG_H * star.ps + 7, 14, 1, 600);
   }
   function drawEdge(n, t) {
     var p = byId[n.parent], cnt = screenPath(n.path, p, n); if (cnt < 2) return;
@@ -369,10 +393,12 @@
   }
   function drawPlanet(n, star) {
     var s = n.ps, x = n.px, y = n.py, r = n.r * n.appear * s, f = fog(n.pd);
-    var ang = Math.atan2(star.py - y, star.px - x), br = Math.min(1, P.brightOf(n.progress) + n.flash * 0.6);
+    /* 알이 있는 쪽에서 빛이 온다. 알이 행성 뒤에 있으면 가장자리만, 앞에 있으면 거의 온 얼굴이 밝다 */
+    var lx = star.qx - n.qx, ly = star.qy - n.qy, lzd = star.pd - n.pd, ll = Math.sqrt(lx * lx + ly * ly + lzd * lzd) || 1;
+    var ang = Math.atan2(ly, lx), lz = clamp(0.28 - 0.72 * lzd / ll, -0.75, 0.94), br = Math.min(1, P.brightOf(n.progress) + n.flash * 0.6);
     P.halo(ctx, n.rel, x, y, r * (2.5 + 1.3 * n.progress), f * Math.min(1, 0.05 + 0.5 * n.progress * n.progress + n.flash * 0.7));
     if (n.review) P.ring(ctx, x, y, r, false, br);
-    P.paint(ctx, n.rel, n.variant, x, y, r, ang, br);
+    P.paint(ctx, n.rel, n.variant, x, y, r, ang, br, lz);
     if (n.review) P.ring(ctx, x, y, r, true, br);
     if (n.id === selectedId || n.id === hoverId) {
       ctx.strokeStyle = 'rgba(' + CREAM + ',' + (n.id === selectedId ? 0.85 : 0.4) + ')'; ctx.lineWidth = 1;
@@ -538,7 +564,7 @@
   U.screenOf = function (id) {
     var n = U.node(id); if (!n) return null;
     setupView(); if (!proj(n.x, n.y, n.z || 0)) return null;
-    return { x: PX, y: PY, r: (n.id === 'author' ? STAR_R : n.id === meId ? n.r * EGG : (n.r || 16) * (n.review ? 1.9 : 1)) * PS };
+    return { x: PX, y: PY, r: (n.id === 'author' ? EGG_H : n.id === meId ? n.r * EGG : (n.r || 16) * (n.review ? 1.9 : 1)) * PS };
   };
   U.select = function (id, fromUser) { selectedId = id; if (U.onSelect) U.onSelect(id ? U.node(id) : null, !!fromUser); };
   U.zoomBy = function (f) {

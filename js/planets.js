@@ -180,7 +180,7 @@
         x1 = u * ct - v * st; y1 = u * st + v * ct;
         x2 = x1 * cs + z * ss; z2 = -x1 * ss + z * cs;
         shade(x2, y1, z2, o);
-        limb = 0.74 + 0.26 * Math.pow(z, 0.5);
+        limb = 0.6 + 0.4 * Math.pow(z, 0.6);   /* 가장자리로 갈수록 어두워져 공처럼 둥글게 */
         mul(o, limb);
         if (atm[1] > 0) { fr = Math.pow(1 - z, 2.4) * atm[1]; to(o, atm[0], fr); }
         i = (py * S + px) * 4;
@@ -194,23 +194,35 @@
     return cv;
   }
 
-  /* 밤 쪽을 덮는 그늘. 빛은 +x 쪽에서, 보는 사람 쪽으로 조금 기울어 들어온다 */
-  var shadeMask = (function () {
-    var cv = document.createElement('canvas'); cv.width = cv.height = S;
-    var ctx = cv.getContext('2d'), img = ctx.createImageData(S, S), d = img.data;
-    var R = S / 2 - 1, lx = 0.8, lz = 0.6, px, py, u, v, d2, a, z, lam, lit, i;
-    for (py = 0; py < S; py++) for (px = 0; px < S; px++) {
-      u = (px + 0.5 - S / 2) / R; v = (py + 0.5 - S / 2) / R; d2 = u * u + v * v;
+  /* 빛. 별이 +x 쪽에 있고, lz만큼 보는 사람 쪽으로(음수면 행성 뒤쪽으로) 기울어 있다.
+     별이 행성 뒤에 있으면 초승달처럼 가장자리만 빛나고, 앞에 있으면 거의 보름달이 된다.
+     shade: 밤 쪽을 덮는 그늘. glow: 빛 쪽 가장자리의 대기 빛과 반짝임(더해서 그린다) */
+  var LZ = [-0.75, -0.5, -0.25, 0, 0.2, 0.4, 0.6, 0.8, 0.94], LIGHTS = LZ.map(function (lz) {
+    var M = 128, sh = document.createElement('canvas'), gl = document.createElement('canvas'); sh.width = sh.height = gl.width = gl.height = M;
+    var si = sh.getContext('2d').createImageData(M, M), gi = gl.getContext('2d').createImageData(M, M), sd = si.data, gd = gi.data;
+    var R = M / 2 - 1, lx = Math.sqrt(1 - lz * lz), hx = lx, hz = lz + 1, hl = Math.hypot(hx, hz), px, py, u, v, d2, a, z, lam, lit, rim, spec, i;
+    hx /= hl; hz /= hl;
+    for (py = 0; py < M; py++) for (px = 0; px < M; px++) {
+      u = (px + 0.5 - M / 2) / R; v = (py + 0.5 - M / 2) / R; d2 = u * u + v * v;
       a = (1 - Math.sqrt(d2)) * R + 0.5; if (a <= 0) continue; if (a > 1) a = 1;
       z = Math.sqrt(Math.max(0, 1 - d2));
-      lam = u * lx + z * lz; lam = lam < 0 ? 0 : lam;
-      lit = 0.15 + 0.85 * Math.pow(lam, 0.7); if (lit > 1) lit = 1;
-      i = (py * S + px) * 4;
-      d[i] = 10; d[i + 1] = 9; d[i + 2] = 8; d[i + 3] = (1 - lit) * a * 255;
+      lam = u * lx + z * lz;
+      lit = clamp01(lam * 1.08 + 0.06); lit = 0.07 + 0.93 * Math.pow(lit, 0.8);
+      i = (py * M + px) * 4;
+      sd[i] = 10; sd[i + 1] = 9; sd[i + 2] = 8; sd[i + 3] = (1 - lit) * a * 255;
+      rim = Math.pow(1 - z, 2.4) * sm(-0.05, 0.55, lam) * 0.6;
+      spec = Math.pow(Math.max(0, u * hx + z * hz), 26) * 0.26;
+      gd[i] = 255; gd[i + 1] = 238; gd[i + 2] = 212; gd[i + 3] = clamp01(rim + spec) * a * 255;
     }
-    ctx.putImageData(img, 0, 0);
-    return cv;
-  })();
+    sh.getContext('2d').putImageData(si, 0, 0); gl.getContext('2d').putImageData(gi, 0, 0);
+    return { shade: sh, glow: gl };
+  });
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function lightOf(lz) {
+    var best = 0, bd = 9, i;
+    for (i = 0; i < LZ.length; i++) if (Math.abs(LZ[i] - lz) < bd) { bd = Math.abs(LZ[i] - lz); best = i; }
+    return LIGHTS[best];
+  }
 
   var haloSprites = {};
   Al.REL_ORDER.forEach(function (type) {
@@ -246,13 +258,16 @@
   /* 읽은 분량 → 밝기 */
   P.brightOf = function (progress) { return 0.3 + 0.7 * Math.pow(Math.max(0, Math.min(1, progress)), 0.8); };
 
-  /* 행성 하나. ang은 빛이 오는 방향 */
-  P.paint = function (ctx, type, variant, x, y, r, ang, bright) {
-    var sp = P.get(type, variant);
+  /* 행성 하나. ang은 화면에서 빛이 오는 방향, lz는 빛이 보는 사람 쪽으로 기운 정도(-1~1) */
+  P.paint = function (ctx, type, variant, x, y, r, ang, bright, lz) {
+    var sp = P.get(type, variant), L = lightOf(lz == null ? 0.45 : lz), ga = ctx.globalAlpha;
     ctx.save(); ctx.translate(x, y);
     if (sp) ctx.drawImage(sp, -r, -r, 2 * r, 2 * r);
     else { ctx.fillStyle = P.FLAT[type]; ctx.beginPath(); ctx.arc(0, 0, r * 0.985, 0, 6.2832); ctx.fill(); }
-    ctx.rotate(ang); ctx.drawImage(shadeMask, -r, -r, 2 * r, 2 * r); ctx.rotate(-ang);
+    ctx.rotate(ang); ctx.drawImage(L.shade, -r, -r, 2 * r, 2 * r);
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * (0.35 + 0.65 * bright);
+    ctx.drawImage(L.glow, -r, -r, 2 * r, 2 * r);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = ga; ctx.rotate(-ang);
     var dim = (1 - bright) * 0.74;
     if (dim > 0.01) { ctx.fillStyle = 'rgba(12,11,9,' + dim.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(0, 0, r * 0.99, 0, 6.2832); ctx.fill(); }
     ctx.restore();
@@ -282,17 +297,51 @@
     ctx.restore();
   };
 
-  /* 범례나 쪽지에 넣는 작은 별 그림. 지도의 별과 같은 빛으로 그린다 */
+  /* ── 가운데의 알 ──────────────────────────────────── */
+  /* 아래가 둥글고 넓으며 위가 조금 좁은 달걀꼴. 반지름 1인 높이에 대한 점들 */
+  var EGG_W = 0.77, EGG_K = 0.14, EGG_N = 64, eggOut = [], eggRho = new Float32Array(72);
+  function eggAt(t) { return [Math.cos(t) * EGG_W * (1 + EGG_K * Math.sin(t)), Math.sin(t)]; }
+  (function () {
+    var i, p, b;
+    for (i = 0; i < EGG_N; i++) { p = eggAt((i / EGG_N) * 6.2832); eggOut.push(p[0], p[1]); }
+    for (i = 0; i < 1440; i++) {
+      p = eggAt((i / 1440) * 6.2832); b = Math.floor(((Math.atan2(p[1], p[0]) + Math.PI) / 6.2832) * 72) % 72;
+      eggRho[b] = Math.max(eggRho[b], Math.hypot(p[0], p[1]));
+    }
+  })();
+  /* 가운데에서 ang 방향으로 알의 가장자리까지 거리(높이의 절반이 1) */
+  P.eggReach = function (ang) { return eggRho[Math.floor(((ang + Math.PI) / 6.2832) * 72) % 72] || 0.9; };
+  function eggPath(ctx, x, y, R) {
+    ctx.beginPath(); ctx.moveTo(x + eggOut[0] * R, y + eggOut[1] * R);
+    for (var i = 1; i < EGG_N; i++) ctx.lineTo(x + eggOut[i * 2] * R, y + eggOut[i * 2 + 1] * R);
+    ctx.closePath();
+  }
+  /* 스스로 빛나는 알 하나. R은 높이의 절반. 왼쪽 위에서 보는 듯한 둥근 빛, 아래쪽은 조금 더 짙게 */
+  P.egg = function (ctx, x, y, R) {
+    var g = ctx.createRadialGradient(x - R * 0.24, y - R * 0.36, 0, x + R * 0.04, y + R * 0.08, R * 1.18);
+    g.addColorStop(0, '#fff8ea'); g.addColorStop(0.32, '#f9e6bf'); g.addColorStop(0.66, '#efc483'); g.addColorStop(0.9, '#dd9f58'); g.addColorStop(1, '#c9853f');
+    eggPath(ctx, x, y, R); ctx.fillStyle = g; ctx.fill();
+    /* 껍데기의 매끈한 윤 */
+    g = ctx.createRadialGradient(x - R * 0.26, y - R * 0.46, 0, x - R * 0.26, y - R * 0.46, R * 0.34);
+    g.addColorStop(0, 'rgba(255,255,250,0.75)'); g.addColorStop(1, 'rgba(255,255,250,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x - R * 0.26, y - R * 0.46, R * 0.26, R * 0.34, -0.45, 0, 6.2832); ctx.fill();
+    /* 아래쪽 가장자리에 도는 따뜻한 빛 */
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    g = ctx.createLinearGradient(x, y + R * 0.2, x + R * 0.3, y + R);
+    g.addColorStop(0, 'rgba(255,170,90,0)'); g.addColorStop(1, 'rgba(255,170,90,0.28)');
+    eggPath(ctx, x, y, R); ctx.lineWidth = Math.max(1, R * 0.08); ctx.strokeStyle = g; ctx.stroke();
+    ctx.restore();
+  };
+
+  /* 범례나 쪽지에 넣는 작은 알 그림. 지도의 알과 같은 빛으로 그린다 */
   P.starThumb = function (cv, size) {
-    var dpr = Math.min(3, window.devicePixelRatio || 1), c = size / 2, r = size * 0.2, g;
+    var dpr = Math.min(3, window.devicePixelRatio || 1), c = size / 2, r = size * 0.26, g;
     cv.width = cv.height = Math.round(size * dpr);
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size, size);
-    g = ctx.createRadialGradient(c, c, r * 0.6, c, c, c);
+    g = ctx.createRadialGradient(c, c, r * 0.5, c, c, c);
     g.addColorStop(0, 'rgba(255,214,150,0.55)'); g.addColorStop(0.45, 'rgba(255,186,110,0.18)'); g.addColorStop(1, 'rgba(255,170,90,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, c, 0, 6.2832); ctx.fill();
-    g = ctx.createRadialGradient(c - r * 0.2, c - r * 0.25, 0, c, c, r);
-    g.addColorStop(0, '#fbeed6'); g.addColorStop(0.55, '#f5dcab'); g.addColorStop(0.9, '#eabb78'); g.addColorStop(1, '#d99d58');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, r, 0, 6.2832); ctx.fill();
+    P.egg(ctx, c, c, r);
   };
 
   /* 범례나 쪽지에 넣는 작은 행성 그림 */
