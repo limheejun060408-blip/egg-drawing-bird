@@ -2,3 +2,8 @@
 .impeccable/mocks/
 .playwright-mcp/
 .impeccable/hook.cache.json
+
+# 책 파일은 공개 저장소에 올리지 않는다(Supabase 보관함에만 둔다)
+book-local/
+*.pdf
+*.docx

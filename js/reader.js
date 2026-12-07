@@ -1,0 +1,572 @@
+/* 알을 그리는 새 · 책 화면
+   폰: 원고를 화면에 맞게 다시 흘려 한 쪽씩 넘긴다.
+   넓은 화면: 인쇄본을 그대로 두 쪽 펼침으로 본다(세로로 긴 화면은 한 쪽씩).
+   읽던 자리와 읽은 분량은 모두 인쇄본 쪽 번호(0부터)로 센다. 그래서 폰에서 읽다가 노트북에서 열어도 같은 자리가 펼쳐진다. */
+(function () {
+  'use strict';
+  var Al = window.Al, S = Al.source;
+  var R = (Al.reader = { isOpen: false });
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function fail(code) { var e = new Error(code); e.code = code; return e; }
+  var reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var EASE = 'cubic-bezier(.16, 1, .3, 1)';
+  var SVG = function (d) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>'; };
+  var ICON = {
+    back: SVG('M14.5 5.5L8 12l6.5 6.5'),
+    next: SVG('M9.5 5.5L16 12l-6.5 6.5'),
+    full: SVG('M4.5 9.5v-5h5M14.5 4.5h5v5M19.5 14.5v5h-5M9.5 19.5h-5v-5'),
+    unfull: SVG('M9.5 4.5v5h-5M19.5 9.5h-5v-5M14.5 19.5v-5h5M4.5 14.5h5v5')
+  };
+
+  /* ── 상태 ─────────────────────────────────────────── */
+  var opts = null, files = null, book = null, N = 0;
+  var F = -1;             // 여기까지(인쇄본 쪽) 차례로 읽었다
+  var progress = 0;       // (F + 1) / N
+  var place = 0;          // 지금 펼친 자리(인쇄본 쪽)
+  var mode = null;        // 'flow' | 'spread' | 'single'
+  var cur = 0;            // flow: 화면 쪽 번호, 그 밖: 펼침(또는 쪽) 번호
+  var printOk = true, lastFocus = null, loading = null, opening = false;
+
+  /* ── 틀 ───────────────────────────────────────────── */
+  var root, stage, head, where, foot, num, lineRead, lineAt, tocNav, tocList, wait, waitText, waitBar, waitRetry, btnFull, btnToc, btnBack, btnPrev, btnNext, srText;
+  function build() {
+    if (root) return;
+    root = el('div', 'reader'); root.hidden = true;
+    root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', '「알을 그리는 새」 읽기');
+
+    head = el('header', 'r-bar');
+    btnBack = el('button', 'r-back'); btnBack.type = 'button'; btnBack.innerHTML = ICON.back + '<span>지도로</span>';
+    where = el('p', 'r-where');
+    var tools = el('div', 'r-tools');
+    btnToc = el('button', 'r-tool', '차례'); btnToc.type = 'button'; btnToc.setAttribute('aria-expanded', 'false');
+    btnFull = el('button', 'r-tool r-icon'); btnFull.type = 'button'; btnFull.setAttribute('aria-label', '전체 화면'); btnFull.innerHTML = ICON.full;
+    tools.appendChild(btnToc); tools.appendChild(btnFull);
+    head.appendChild(btnBack); head.appendChild(where); head.appendChild(tools);
+
+    stage = el('div', 'r-stage');
+    btnPrev = el('button', 'r-turn r-prev'); btnPrev.type = 'button'; btnPrev.setAttribute('aria-label', '앞 쪽'); btnPrev.innerHTML = ICON.back;
+    btnNext = el('button', 'r-turn r-next'); btnNext.type = 'button'; btnNext.setAttribute('aria-label', '다음 쪽'); btnNext.innerHTML = ICON.next;
+
+    foot = el('footer', 'r-foot');
+    num = el('span', 'r-num'); num.setAttribute('aria-live', 'polite');
+    var line = el('span', 'r-line'); line.setAttribute('aria-hidden', 'true');
+    lineRead = el('i'); lineAt = el('b'); line.appendChild(lineRead); line.appendChild(lineAt);
+    foot.appendChild(num); foot.appendChild(line);
+
+    tocNav = el('nav', 'r-toc slip'); tocNav.hidden = true; tocNav.setAttribute('aria-label', '차례');
+    tocNav.appendChild(el('h2', null, '차례'));
+    tocList = el('ol'); tocNav.appendChild(tocList);
+    tocNav.appendChild(el('p', 'fine', '앞질러 펼친 쪽은 읽은 분량에 넣지 않습니다. 차례대로 읽은 만큼 당신의 행성이 밝아집니다.'));
+
+    wait = el('div', 'r-wait'); wait.setAttribute('role', 'status');
+    waitText = el('p', null, '책을 펴고 있습니다.');
+    var wl = el('span', 'r-wait-line'); waitBar = el('i'); wl.appendChild(waitBar);
+    waitRetry = el('button', 'btn btn-line', '다시 펴 보기'); waitRetry.type = 'button'; waitRetry.hidden = true;
+    wait.appendChild(waitText); wait.appendChild(wl); wait.appendChild(waitRetry);
+
+    srText = el('div', 'sr-only'); srText.setAttribute('aria-live', 'off');
+
+    [head, stage, btnPrev, btnNext, foot, tocNav, wait, srText].forEach(function (n) { root.appendChild(n); });
+    document.body.appendChild(root);
+
+    btnBack.addEventListener('click', function () { R.close(); });
+    btnPrev.addEventListener('click', function () { prev(); });
+    btnNext.addEventListener('click', function () { next(); });
+    btnToc.addEventListener('click', function () { toggleToc(); });
+    btnFull.addEventListener('click', function () { if (fullEl()) exitFull(); else goFull(); });
+    waitRetry.addEventListener('click', function () { start(); });
+    if (!fullApi()) btnFull.hidden = true;
+    document.addEventListener('fullscreenchange', syncFull);
+    document.addEventListener('webkitfullscreenchange', syncFull);
+    bindInput();
+  }
+
+  /* ── 책 파일: 한 번 받으면 브라우저에 보관해 두고 다시 받지 않는다 ── */
+  var CACHE = 'al-book';
+  function cacheKey(path) { return 'https://book.invalid/' + encodeURIComponent(files.ver) + '/' + path; }
+  function canCache() { try { return !!(window.caches && window.isSecureContext); } catch (e) { return false; } }
+  function download(url, onBytes) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw fail('fetch');
+      if (!onBytes || !r.body || !r.body.getReader) return r;
+      var total = +r.headers.get('content-length') || 0, got = 0, rd = r.body.getReader(), parts = [];
+      function pump() {
+        return rd.read().then(function (s) {
+          if (s.done) return;
+          parts.push(s.value); got += s.value.length; onBytes(got, total);
+          return pump();
+        });
+      }
+      return pump().then(function () { return new Response(new Blob(parts), { headers: { 'Content-Type': r.headers.get('content-type') || '' } }); });
+    }, function () { throw fail('network'); });
+  }
+  function getFile(path, as, onBytes) {
+    var url = files.get(path);
+    if (!url) return Promise.reject(fail('missing'));
+    if (!canCache()) return download(url, onBytes).then(function (r) { return r[as](); });
+    return caches.open(CACHE).then(function (c) {
+      var k = cacheKey(path);
+      return c.match(k).then(function (hit) {
+        if (hit) return hit;
+        return download(url, onBytes).then(function (r) {
+          return c.put(k, r.clone()).then(function () { return r; }, function () { return r; });
+        });
+      });
+    }, function () { return download(url, onBytes); }).then(function (r) { return r[as](); });
+  }
+  function dropOld() {
+    if (!canCache()) return;
+    var mark = '/' + encodeURIComponent(files.ver) + '/';
+    caches.open(CACHE).then(function (c) {
+      return c.keys().then(function (ks) { ks.forEach(function (q) { if (q.url.indexOf(mark) < 0) c.delete(q); }); });
+    }).catch(function () { /* 보관하지 못해도 읽는 데는 지장이 없다 */ });
+  }
+  function load() {
+    if (loading) return loading;
+    loading = S.book().then(function (f) { files = f; dropOld(); return getFile('book.json', 'json'); })
+      .then(function (j) { book = j; N = j.pages; prepBlocks(); return j; });
+    loading.catch(function () { loading = null; });
+    return loading;
+  }
+
+  /* ── 읽은 분량 ─────────────────────────────────────
+     한 화면에 머문 시간이 글의 양에 비해 너무 짧으면 읽은 것으로 치지 않는다(2초에서 12초 사이).
+     앞질러 펼친 쪽도 치지 않는다. 지금까지 읽은 자리 바로 다음부터 이어 읽을 때만 늘어난다. */
+  var dwellT = 0, saveT = 0, saved = { place: -1, progress: -1 };
+  function viewed(a, b, chars) {
+    clearTimeout(dwellT);
+    if (b <= F) return;
+    var need = clamp(chars * 20, 2000, 12000);
+    dwellT = setTimeout(function () {
+      if (!R.isOpen || a > F + 1) return;
+      F = Math.max(F, b);
+      var v = Math.min(1, (F + 1) / N);
+      if (v > progress) { progress = v; if (opts.onProgress) opts.onProgress(progress); drawFoot(); scheduleSave(); }
+    }, need);
+  }
+  function setPlace(pg) { if (pg == null || pg === place) return; place = pg; scheduleSave(); }
+  function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(flushSave, 2500); }
+  function flushSave() {
+    clearTimeout(saveT);
+    if (!opts || (place === saved.place && progress <= saved.progress)) return;
+    saved = { place: place, progress: progress };
+    if (opts.onSave) opts.onSave(place, progress);
+  }
+
+  /* ── 열고 닫기 ─────────────────────────────────────── */
+  R.open = function (o) {
+    if (R.isOpen) return;
+    build();
+    opts = o || {};
+    progress = clamp(opts.progress || 0, 0, 1);
+    place = Math.max(0, opts.place | 0);
+    saved = { place: place, progress: progress };
+    lastFocus = document.activeElement;
+    root.hidden = false; R.isOpen = true; opening = true;
+    document.body.classList.add('is-reading');
+    root.classList.add('is-chrome');     // 폰: 처음에는 위 줄을 보여 주고, 쪽을 넘기면 숨긴다(가운데를 누르면 다시)
+    closeToc();
+    var m = pickMode();
+    root.dataset.mode = m;
+    if (m !== 'flow') goFull();
+    start();
+    btnBack.focus({ preventScroll: true });
+  };
+  function start() {
+    showWait('책을 펴고 있습니다.');
+    load().then(function () {
+      F = Math.round(progress * N) - 1;
+      place = clamp(place, 0, N - 1);
+      buildToc();
+      return setMode(pickMode());
+    }).then(hideWait, function (e) {
+      showWait(e && e.code === 'no_book' ? '책 파일을 아직 올리지 않았습니다. 지은이가 올리면 이 자리에서 펼쳐집니다.'
+        : e && e.code === 'demo' ? '시연용 화면에서는 책을 펴지 않습니다. 초대 주소로 들어오면 이 자리에서 펼쳐집니다.'
+        : e && e.code === 'invalid_key' ? '이 주소로는 책을 펼 수 없습니다. 건넨 사람에게 주소를 다시 받아 주십시오.'
+        : '책을 펴지 못했습니다. 잠시 뒤 다시 펴 주십시오.', !(e && (e.code === 'demo' || e.code === 'invalid_key' || e.code === 'no_book')));
+    });
+  }
+  R.close = function () {
+    if (!R.isOpen) return;
+    flushSave(); clearTimeout(dwellT);
+    if (fullEl()) exitFull();
+    closeToc();
+    root.hidden = true; R.isOpen = false;
+    document.body.classList.remove('is-reading');
+    if (opts && opts.onClose) opts.onClose(progress);
+    if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+  };
+  function showWait(t, retry) {
+    wait.hidden = false; waitText.textContent = t; waitRetry.hidden = !retry;
+    waitBar.style.transform = 'scaleX(0)'; waitBar.parentNode.hidden = !!retry || /않습니다|없습니다/.test(t);
+  }
+  function hideWait() { wait.hidden = true; opening = false; }
+  function bytesWait(got, total) { if (total) waitBar.style.transform = 'scaleX(' + (got / total).toFixed(3) + ')'; }
+
+  /* ── 보는 방식 ─────────────────────────────────────── */
+  function pickMode() {
+    var w = window.innerWidth, h = window.innerHeight;
+    if (!printOk || Math.min(w, h) < 560) return 'flow';
+    return w / h >= 1.12 ? 'spread' : 'single';
+  }
+  function setMode(m) {
+    mode = m; root.dataset.mode = m;
+    stage.textContent = ''; srText.textContent = '';
+    if (m === 'flow') return enterFlow();
+    if (!pdfDoc) showWait('인쇄본을 펴고 있습니다.');
+    return ensurePdf().then(enterPrint, function () {
+      printOk = false; mode = 'flow'; root.dataset.mode = 'flow';
+      return enterFlow();
+    }).then(hideWait);
+  }
+  function next() { if (mode === 'flow') goFlow(cur + 1); else showUnit(cur + 1); }
+  function prev() { if (mode === 'flow') goFlow(cur - 1); else showUnit(cur - 1); }
+  function jumpTo(pg) { if (mode === 'flow') goFlow(flowPageOf(pg), true); else showUnit(unitOf(pg), 'jump'); }
+
+  /* ── 인쇄본 ───────────────────────────────────────── */
+  var pdfjsP = null, pdfDoc = null, PAGE_AR = 436.56 / 612, sheet = null, slotL = null, slotR = null, pageW = 0, canv = {}, queue = Promise.resolve();
+  function ensurePdf() {
+    if (pdfDoc) return Promise.resolve(pdfDoc);
+    if (!pdfjsP) {
+      var base = new URL('vendor/pdfjs/', document.baseURI).href;
+      pdfjsP = new Function('u', 'return import(u)')(base + 'pdf.min.js').then(function (m) {
+        m.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+        return m;
+      });
+      pdfjsP.catch(function () { pdfjsP = null; });
+    }
+    return Promise.all([pdfjsP, getFile('book.pdf', 'arrayBuffer', bytesWait)]).then(function (r) {
+      return r[0].getDocument({ data: new Uint8Array(r[1]), isEvalSupported: false }).promise;
+    }).then(function (d) {
+      pdfDoc = d;
+      return d.getPage(1).then(function (p) { var v = p.getViewport({ scale: 1 }); PAGE_AR = v.width / v.height; return d; });
+    });
+  }
+  function units() { return mode === 'spread' ? Math.ceil((N - 1) / 2) + 1 : N; }
+  /* 1쪽은 오른쪽에 홀로, 그다음부터 짝수 쪽이 왼쪽, 홀수 쪽이 오른쪽 */
+  function pagesOf(u) { if (mode === 'single') return [u]; return u === 0 ? [null, 0] : [2 * u - 1, 2 * u < N ? 2 * u : null]; }
+  function unitOf(pg) { pg = clamp(pg, 0, N - 1); return mode === 'single' ? pg : (pg === 0 ? 0 : Math.ceil(pg / 2)); }
+  function enterPrint() {
+    sheet = el('div', 'r-sheet');
+    slotL = el('div', 'r-page r-left'); slotR = el('div', 'r-page r-right');
+    if (mode === 'spread') sheet.appendChild(slotL);
+    sheet.appendChild(slotR);
+    stage.appendChild(sheet);
+    sizePrint();
+    cur = -1;
+    showUnit(unitOf(place), 'open');
+  }
+  function sizePrint() {
+    var n = mode === 'spread' ? 2 : 1, padX = mode === 'spread' ? 72 : 56, padY = 20;
+    var sw = stage.clientWidth - padX * 2, sh = stage.clientHeight - padY * 2;
+    var w = Math.floor(Math.min(sh * PAGE_AR, sw / n));
+    if (w !== pageW) { pageW = w; canv = {}; }
+    sheet.style.width = (w * n) + 'px'; sheet.style.height = Math.round(w / PAGE_AR) + 'px';
+  }
+  function showUnit(u, how) {
+    u = clamp(u, 0, units() - 1);
+    if (u === cur && how !== 'redraw') return;
+    var dir = u > cur ? 'next' : 'prev';
+    cur = u;
+    var pgs = pagesOf(u);
+    if (mode === 'spread') { fillSlot(slotL, pgs[0]); fillSlot(slotR, pgs[1]); } else fillSlot(slotR, pgs[0]);
+    if (how !== 'redraw') turnMotion(how || dir);
+    var real = pgs.filter(function (x) { return x != null; });
+    setPlace(real[0]);
+    viewed(real[0], real[real.length - 1], real.reduce(function (s, p) { return s + (book.pc[p] || 0); }, 0));
+    drawFoot(); drawWhere(real[0]); speak(real[0], real[real.length - 1]);
+    btnPrev.disabled = u === 0; btnNext.disabled = u === units() - 1;
+    setTimeout(function () { if (mode !== 'flow' && cur === u) { pagesOf(u + 1).concat(pagesOf(u - 1 < 0 ? 0 : u - 1)).forEach(function (p) { if (p != null) render(p); }); trim(); } }, 60);
+  }
+  function fillSlot(slot, pg) {
+    slot.textContent = '';
+    slot.classList.toggle('is-blank', pg == null);
+    slot.dataset.pg = pg == null ? '' : String(pg);
+    if (pg == null) return;
+    var hit = canv[pg];
+    if (hit && hit.el) { slot.appendChild(hit.el); return; }
+    slot.classList.add('is-loading');
+    render(pg).then(function (cv) {
+      if (slot.dataset.pg !== String(pg)) return;
+      slot.textContent = ''; slot.appendChild(cv); slot.classList.remove('is-loading');
+    }, function () { slot.classList.remove('is-loading'); });
+  }
+  function render(pg) {
+    if (pg < 0 || pg >= N) return Promise.reject(fail('range'));
+    var hit = canv[pg];
+    if (hit) return hit.p;
+    var w = pageW, dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    var job = queue.then(function () {
+      if (w !== pageW) throw fail('stale');
+      return pdfDoc.getPage(pg + 1).then(function (page) {
+        var v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: w / v1.width * dpr });
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+        cv.style.width = w + 'px'; cv.style.height = Math.round(w / PAGE_AR) + 'px';
+        cv.setAttribute('aria-hidden', 'true');
+        return page.render({ canvas: cv, canvasContext: cv.getContext('2d'), viewport: vp }).promise.then(function () { return cv; });
+      });
+    });
+    queue = job.catch(function () { /* 다음 쪽은 계속 그린다 */ });
+    var entry = { p: job, el: null };
+    canv[pg] = entry;
+    job.then(function (cv) { entry.el = cv; }, function () { if (canv[pg] === entry) delete canv[pg]; });
+    return job;
+  }
+  function trim() {
+    var keep = {}; [cur - 1, cur, cur + 1].forEach(function (u) { if (u >= 0 && u < units()) pagesOf(u).forEach(function (p) { if (p != null) keep[p] = true; }); });
+    Object.keys(canv).forEach(function (k) { if (!keep[k] && canv[k].el) { canv[k].el.width = 0; delete canv[k]; } });
+  }
+  function turnMotion(how) {
+    if (reduce || !sheet || !sheet.animate || how === 'jump') return;
+    if (how === 'open') {
+      if (mode === 'spread') slotL.animate([{ transform: 'perspective(2200px) rotateY(-82deg)', opacity: 0 }, { transform: 'perspective(2200px) rotateY(0deg)', opacity: 1 }], { duration: 1100, easing: EASE });
+      slotR.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 700, easing: EASE });
+      return;
+    }
+    var d = how === 'next' ? 1 : -1;
+    sheet.animate([{ opacity: 0.4, transform: 'translateX(' + (16 * d) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: EASE });
+  }
+
+  /* ── 다시 흘린 본문 ───────────────────────────────── */
+  var cols = null, flowEls = [], blockLen = [], bFirst = [], bLast = [], pFirst = [], pLast = [], fPages = 0, fW = 0, imgUrls = {};
+  function clean(h) { return String(h || '').replace(/<(?!\/?(b|i)>|br>)[^>]*>/g, ''); }
+  function prepBlocks() {
+    blockLen = book.blocks.map(function (b) { return b.h && typeof b.h === 'string' ? b.h.replace(/<[^>]+>/g, '').length : 0; });
+    cols = null; flowEls = []; canv = {};
+  }
+  function blockEl(b) {
+    var e;
+    switch (b.t) {
+      case 'p': e = el('p', 'r-p'); e.innerHTML = clean(b.h); break;
+      case 'core': e = el('p', 'r-core'); e.innerHTML = clean(b.h); break;
+      case 'dict': e = el('p', 'r-dict'); e.innerHTML = clean(b.h); break;
+      case 'epi': e = el('div', 'r-epi'); var q = el('p'); q.innerHTML = clean(b.h); e.appendChild(q); break;
+      case 'sec': e = el('h2', 'r-sec'); e.innerHTML = clean(b.h); break;
+      case 'ch': e = el('h3', 'r-ch'); e.innerHTML = clean(b.h); break;
+      case 'part': case 'jang':
+        e = el('div', 'r-' + b.t); var box = el('div');
+        box.appendChild(el('small', null, b.label)); var t = el('h2'); t.innerHTML = clean(b.h); box.appendChild(t);
+        e.appendChild(box); break;
+      case 'img': case 'fig':
+        e = el('figure', 'r-' + b.t); var im = el('img'); im.alt = ''; im.decoding = 'async';
+        im.width = b.w; im.height = b.ht; im.style.aspectRatio = b.w + ' / ' + b.ht;
+        e.appendChild(im); break;
+      default: e = el('div');
+    }
+    return e;
+  }
+  function enterFlow() {
+    if (!cols) {
+      cols = el('div', 'r-cols');
+      flowEls = book.blocks.map(function (b, k) { var e = blockEl(b); e.dataset.k = k; cols.appendChild(e); return e; });
+    }
+    stage.appendChild(cols);
+    return fontsReady().then(function () {
+      layoutFlow();
+      cur = -1;
+      goFlow(flowPageOf(place), true);
+    });
+  }
+  function fontsReady() {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    var t = new Promise(function (ok) { setTimeout(ok, 2500); });
+    return Promise.race([Promise.all([document.fonts.load('400 17px MaruBuri'), document.fonts.load('600 17px MaruBuri')]), t]).catch(function () { /* 기본 글꼴로 */ });
+  }
+  function layoutFlow() {
+    var W = stage.clientWidth, H = stage.clientHeight;
+    var m = W >= 480 ? 34 : 24, top = 54, bottom = 50, colH = Math.max(200, H - top - bottom);
+    fW = W;
+    cols.style.left = m + 'px'; cols.style.top = top + 'px';
+    cols.style.width = (W - 2 * m) + 'px'; cols.style.height = colH + 'px';
+    cols.style.columnWidth = (W - 2 * m) + 'px'; cols.style.columnGap = (2 * m) + 'px';
+    cols.style.setProperty('--col-h', colH + 'px');
+    cols.style.transition = 'none'; cols.style.transform = 'none';
+    var base = cols.getBoundingClientRect().left, maxP = 0;
+    bFirst = []; bLast = [];
+    flowEls.forEach(function (e, k) {
+      var r = e.getBoundingClientRect();
+      var a = Math.max(0, Math.floor((r.left - base + 2) / W)), b = Math.max(a, Math.floor((r.right - base - 2) / W));
+      bFirst[k] = a; bLast[k] = b; if (b > maxP) maxP = b;
+    });
+    fPages = maxP + 1;
+    pFirst = []; pLast = [];
+    for (var k = 0; k < flowEls.length; k++) {
+      for (var p = bFirst[k]; p <= bLast[k]; p++) { if (pFirst[p] == null) pFirst[p] = k; pLast[p] = k; }
+    }
+    for (var q = 0; q < fPages; q++) { if (pFirst[q] == null) { pFirst[q] = pLast[q] = q ? pLast[q - 1] : 0; } }
+  }
+  function flowPageOf(pg) {
+    for (var k = 0; k < book.blocks.length; k++) if (book.blocks[k].pg >= pg) return bFirst[k];
+    return fPages - 1;
+  }
+  function goFlow(p, instant) {
+    p = clamp(p, 0, fPages - 1);
+    if (p === cur) return;
+    var dir = p > cur ? 1 : -1;
+    cur = p;
+    if (!instant) root.classList.remove('is-chrome');
+    /* 본문 전체(수백 쪽 너비)를 미끄러뜨리면 폰이 버거워한다. 자리는 단번에 옮기고, 화면 크기의 창만 살짝 움직인다 */
+    cols.style.transform = 'translateX(' + (-p * fW) + 'px)';
+    if (!instant && !reduce && stage.animate) stage.animate([{ opacity: 0.25, transform: 'translateX(' + (14 * dir) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: EASE });
+    var k0 = pFirst[p], k1 = pLast[p], B = book.blocks;
+    var startsHere = bFirst[k0] === p;
+    var a = k0 === 0 ? 0 : startsHere ? B[k0 - 1].pg : B[k0].pg;   // 빈 쪽·그림 바탕 쪽을 건너도 이어지도록
+    var chars = 0; for (var k = k0; k <= k1; k++) chars += blockLen[k];
+    setPlace(B[k0].pg);
+    viewed(Math.min(a, B[k0].pg), B[k1].pg, Math.min(chars, 900));
+    var tone = ''; for (var j = k0; j <= k1; j++) { if (B[j].t === 'part') tone = 'navy'; else if (B[j].t === 'jang') tone = 'cream'; }
+    root.dataset.tone = tone;
+    drawFoot(); drawWhere(B[k0].pg); loadImgs(p);
+    btnPrev.disabled = p === 0; btnNext.disabled = p === fPages - 1;
+    flowEls.forEach(function (e, k) { var on = k >= k0 && k <= k1; if (on) e.removeAttribute('aria-hidden'); else e.setAttribute('aria-hidden', 'true'); });
+  }
+  function loadImgs(p) {
+    for (var q = Math.max(0, p - 1); q <= Math.min(fPages - 1, p + 2); q++) {
+      for (var k = pFirst[q]; k <= pLast[q]; k++) {
+        var b = book.blocks[k];
+        if (b.t !== 'img' && b.t !== 'fig') continue;
+        (function (k, b) {
+          var im = flowEls[k].firstChild;
+          if (im.src || im.dataset.busy) return;
+          im.dataset.busy = '1';
+          var path = 'img/' + b.src;
+          (imgUrls[path] ? Promise.resolve(imgUrls[path]) : getFile(path, 'blob').then(function (bl) { return (imgUrls[path] = URL.createObjectURL(bl)); }))
+            .then(function (u) { im.src = u; }, function () { delete im.dataset.busy; });
+        })(k, b);
+      }
+    }
+  }
+
+  /* ── 차례 ─────────────────────────────────────────── */
+  function buildToc() {
+    tocList.textContent = '';
+    book.toc.forEach(function (t) {
+      var li = el('li', 'lv' + t.lv), b = el('button', null, t.x); b.type = 'button'; b.dataset.pg = t.pg;
+      b.addEventListener('click', function () { closeToc(); jumpTo(t.pg); });
+      li.appendChild(b); tocList.appendChild(li);
+    });
+  }
+  function tocAt(pg, maxLv) {
+    var hit = null; book.toc.forEach(function (t) { if (t.pg <= pg && t.lv <= maxLv) hit = t; }); return hit;
+  }
+  function toggleToc() { if (tocNav.hidden) openToc(); else closeToc(); }
+  function openToc() {
+    var now = tocAt(place, 2);
+    Array.prototype.forEach.call(tocList.querySelectorAll('button'), function (b) {
+      var on = now && +b.dataset.pg === now.pg && b.textContent === now.x;
+      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+    tocNav.hidden = false; btnToc.setAttribute('aria-expanded', 'true'); root.classList.add('is-toc');
+    var c = tocList.querySelector('[aria-current]') || tocList.querySelector('button');
+    if (c) { c.focus({ preventScroll: true }); c.scrollIntoView({ block: 'center' }); }
+  }
+  function closeToc() {
+    if (!tocNav || tocNav.hidden) return;
+    tocNav.hidden = true; btnToc.setAttribute('aria-expanded', 'false'); root.classList.remove('is-toc');
+  }
+
+  /* ── 아래 줄과 위 머리 ────────────────────────────── */
+  function drawFoot() {
+    var label;
+    if (mode === 'flow') label = (cur + 1) + ' / ' + fPages;
+    else {
+      var pgs = pagesOf(cur).filter(function (x) { return x != null; });
+      label = pgs.map(function (p) { return p + 1; }).join('–') + '쪽 / ' + N;
+    }
+    num.textContent = label;
+    lineRead.style.transform = 'scaleX(' + progress.toFixed(4) + ')';
+    lineAt.style.left = (N > 1 ? (place / (N - 1)) * 100 : 0).toFixed(2) + '%';
+    foot.title = Math.round(progress * 100) + '% 읽음';
+  }
+  function drawWhere(pg) { var t = tocAt(pg, 1); where.textContent = t ? t.x : '알을 그리는 새'; }
+  /* 화면 읽기 프로그램을 위해: 인쇄본 쪽은 그림이라, 그 쪽의 글을 따로 둔다 */
+  function speak(a, b) {
+    if (mode === 'flow') return;
+    srText.textContent = '';
+    book.blocks.forEach(function (x) {
+      if (x.pg < a || x.pg > b || !x.h || typeof x.h !== 'string') return;
+      var p = el('p'); p.textContent = (x.label ? x.label + ' ' : '') + x.h.replace(/<br>/g, ' ').replace(/<[^>]+>/g, ''); srText.appendChild(p);
+    });
+  }
+
+  /* ── 전체 화면 ────────────────────────────────────── */
+  function fullApi() { var d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); }
+  function fullEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function goFull() {
+    var d = document.documentElement;
+    try {
+      var p = d.requestFullscreen ? d.requestFullscreen({ navigationUI: 'hide' }) : d.webkitRequestFullscreen && d.webkitRequestFullscreen();
+      if (p && p.catch) p.catch(function () { /* 거절되면 그대로 읽는다 */ });
+    } catch (e) { /* 지원하지 않음 */ }
+  }
+  function exitFull() {
+    try { var p = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen && document.webkitExitFullscreen(); if (p && p.catch) p.catch(function () {}); } catch (e) { /* 무시 */ }
+  }
+  function syncFull() {
+    if (!btnFull) return;
+    var on = !!fullEl();
+    btnFull.innerHTML = on ? ICON.unfull : ICON.full;
+    btnFull.setAttribute('aria-label', on ? '전체 화면 끝내기' : '전체 화면');
+  }
+
+  /* ── 손과 글쇠 ────────────────────────────────────── */
+  function bindInput() {
+    var sx = 0, sy = 0, st = 0, down = false;
+    stage.addEventListener('pointerdown', function (e) { if (e.button) return; down = true; sx = e.clientX; sy = e.clientY; st = Date.now(); });
+    stage.addEventListener('pointercancel', function () { down = false; });
+    stage.addEventListener('pointerup', function (e) {
+      if (!down) return; down = false;
+      if (!book || !wait.hidden) return;
+      var dx = e.clientX - sx, dy = e.clientY - sy, W = stage.clientWidth;
+      if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.3) { if (dx < 0) next(); else prev(); return; }
+      if (Math.abs(dx) > 10 || Math.abs(dy) > 10 || Date.now() - st > 600) return;
+      if (!tocNav.hidden) { closeToc(); return; }
+      var r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / W;
+      if (mode === 'flow') {
+        if (x < 0.3) prev(); else if (x > 0.7) next(); else root.classList.toggle('is-chrome');
+      } else if (sheet) {
+        var s = sheet.getBoundingClientRect();
+        if (e.clientX < s.left + s.width / 2) prev(); else next();
+      }
+    });
+    var acc = 0, lock = 0;
+    stage.addEventListener('wheel', function (e) {
+      if (mode === 'flow' || !book) return;
+      e.preventDefault();
+      if (Date.now() < lock) return;
+      acc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (Math.abs(acc) > 50) { if (acc > 0) next(); else prev(); acc = 0; lock = Date.now() + 380; }
+    }, { passive: false });
+    document.addEventListener('keydown', function (e) {
+      if (!R.isOpen) return;
+      if (e.key === 'Escape') { e.preventDefault(); if (!tocNav.hidden) { closeToc(); btnToc.focus(); } else R.close(); return; }
+      if (e.key === 'Tab') { trap(e); return; }
+      if (!book || !wait.hidden || !tocNav.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (/^(ArrowRight|PageDown)$/.test(e.key) || (e.key === ' ' && !e.shiftKey)) { e.preventDefault(); next(); }
+      else if (/^(ArrowLeft|PageUp)$/.test(e.key) || (e.key === ' ' && e.shiftKey)) { e.preventDefault(); prev(); }
+      else if (e.key === 'Home') { e.preventDefault(); jumpTo(0); }
+    });
+    var rt = 0;
+    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(relayout, 180); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden && R.isOpen) flushSave(); });
+    window.addEventListener('pagehide', function () { if (R.isOpen) flushSave(); });
+  }
+  function trap(e) {
+    var f = Array.prototype.filter.call(root.querySelectorAll('button, [href], input'), function (n) { return !n.disabled && n.offsetParent !== null; });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    else if (!root.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  }
+  function relayout() {
+    if (!R.isOpen || !book || !wait.hidden) return;
+    var m = pickMode();
+    if (m !== mode) { setMode(m); return; }
+    if (mode === 'flow') { layoutFlow(); cur = -1; goFlow(flowPageOf(place), true); }
+    else { sizePrint(); showUnit(unitOf(place), 'redraw'); }
+  }
+})();

@@ -29,11 +29,12 @@
   }
 
   /* ── 실제 기록(Supabase) ───────────────────────────── */
-  function rpc(fn, args) {
+  function rpc(fn, args, keepalive) {
     return fetch(C.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/rpc/' + fn, {
       method: 'POST',
       headers: { apikey: C.supabaseKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify(args || {})
+      body: JSON.stringify(args || {}),
+      keepalive: !!keepalive   // 책을 덮으며 창을 닫아도 마지막 자리가 남도록
     }).then(function (r) {
       return r.text().then(function (t) {
         var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
@@ -71,7 +72,7 @@
     });
     return {
       people: people, pendings: pendings, meId: mine, isAuthor: !!me.is_author,
-      me: { name: me.name, rel: me.rel, parent: map(me.parent), progress: me.progress || 0 },
+      me: { name: me.name, rel: me.rel, parent: map(me.parent), progress: me.progress || 0, place: me.place || 0 },
       inviter: j.inviter ? { id: map(j.inviter.id), name: j.inviter.name } : null
     };
   }
@@ -95,6 +96,18 @@
     saveReview: function (r) {
       return rpc('save_review', { p_key: key, p_body: r.body || null, p_url: r.url || null, p_public: !!r.open }).then(toReview);
     },
+    savePlace: function (place, progress) { return rpc('save_place', { p_key: key, p_place: place, p_progress: progress }, true); },
+    /* 책 파일은 공개되지 않은 보관함에 있다. 책 함수가 열쇠를 확인하고 잠깐 쓸 주소를 준다 */
+    book: function () {
+      return fetch(C.supabaseUrl.replace(/\/+$/, '') + '/functions/v1/book', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key })
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok || !j.url) throw fail(j.error === 'invalid_key' || j.error === 'no_book' ? j.error : 'server');
+          return { ver: j.ver, get: function (path) { return j.url[path] || null; } };
+        });
+      }, function () { throw fail('network'); });
+    },
     reset: function () { local('al-key', null); }
   };
 
@@ -103,7 +116,7 @@
     start: function () {
       var D = Al.DEMO, inviter = Al.people.filter(function (p) { return p.id === D.inviter; })[0];
       var people = Al.people.slice(), joined = session('al-in') === '1' && !/[?&]door\b/.test(location.search);
-      var me = { name: session('al-name') || D.name, rel: D.rel, parent: D.inviter, progress: parseFloat(session('al-read')) || 0 };
+      var me = { name: session('al-name') || D.name, rel: D.rel, parent: D.inviter, progress: parseFloat(session('al-read')) || 0, place: parseInt(session('al-place'), 10) || 0 };
       if (joined) people.push({ id: 'me', name: me.name, parent: me.parent, rel: me.rel, progress: me.progress, review: null });
       return Promise.resolve({
         state: joined ? 'in' : 'invited',
@@ -118,11 +131,23 @@
     },
     revokeInvite: function () { return Promise.resolve(true); },
     saveReview: function (r) { return Promise.resolve(r.url ? { kind: 'link', open: !!r.open, text: r.body || '다른 곳에 남긴 글', url: r.url } : { kind: 'text', open: !!r.open, text: r.body }); },
+    savePlace: function (place, progress) {
+      session('al-place', String(place));
+      if (progress > (parseFloat(session('al-read')) || 0)) session('al-read', String(progress));
+      return Promise.resolve(progress);
+    },
+    /* 시연용: 저장소에 올리지 않는 book-local 폴더가 있을 때만(지은이 컴퓨터에서 시험할 때) 책이 펼쳐진다 */
+    book: function () {
+      return fetch('book-local/book.json', { method: 'HEAD' }).then(function (r) {
+        if (!r.ok) throw fail('demo');
+        return { ver: 'local', get: function (path) { return 'book-local/' + path; } };
+      }, function () { throw fail('demo'); });
+    },
     reset: function () { try { sessionStorage.clear(); } catch (e) { /* 무시 */ } }
   };
 
   var impl = REAL ? real : demo;
-  ['start', 'join', 'setProgress', 'createInvite', 'revokeInvite', 'saveReview', 'reset'].forEach(function (k) { S[k] = impl[k]; });
+  ['start', 'join', 'setProgress', 'savePlace', 'book', 'createInvite', 'revokeInvite', 'saveReview', 'reset'].forEach(function (k) { S[k] = impl[k]; });
 
   /* 화면에 보일 말 */
   S.message = function (e) {

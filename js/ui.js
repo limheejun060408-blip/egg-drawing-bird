@@ -10,7 +10,7 @@
   function ira(word) { var c = word.charCodeAt(word.length - 1); return (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0) ? '이라' : '라'; }
 
   var body = document.body, card = $('#card'), sheet = $('#invite'), door = $('#door'), closed = $('#closed'), notes = $('#notes');
-  var cardId = null, reviewOpen = false, myProgress = 0, rulesShown = false;
+  var cardId = null, reviewOpen = false, myProgress = 0, myPlace = 0, rulesShown = false;
   var world = null, myId = 'me', amAuthor = false;
 
   /* ── 알림 쪽지 ────────────────────────────────────── */
@@ -177,7 +177,14 @@
     if (canInvite()) inviteBtn.removeAttribute('aria-disabled'); else inviteBtn.setAttribute('aria-disabled', 'true');
   }
   bookBtn.addEventListener('click', function () {
-    note(S.demo ? '책 화면은 다음 단계에서 붙입니다. 지금은 오른쪽 위 ‘시연용 조작’에서 읽은 분량을 움직여 볼 수 있습니다.' : '책 화면은 준비하고 있습니다. 곧 이 자리에서 펼쳐집니다.', 7000);
+    closeCard(); closeInvite(true);
+    Array.prototype.slice.call(notes.querySelectorAll('.note:not(.rules)')).forEach(dismiss);
+    Al.reader.open({
+      place: myPlace, progress: myProgress,
+      onProgress: function (v) { setProgress(v, false, true); },
+      onSave: function (place, v) { myPlace = place; S.savePlace(place, v).catch(function () { /* 다음 쪽에서 다시 남긴다 */ }); },
+      onClose: function () { updateActs(); }
+    });
   });
   inviteBtn.addEventListener('click', function () {
     if (!canInvite()) { note('책의 절반을 읽으면 초대장을 쓸 수 있습니다. 지금은 ' + pct(myProgress) + '%를 읽었습니다.'); return; }
@@ -187,10 +194,11 @@
   $('#z-out').addEventListener('click', function () { U.zoomBy(1 / 1.4); });
   $('#z-home').addEventListener('click', function () { U.home(); });
 
-  function setProgress(v, quiet) {
+  /* fromReader: 책 화면이 읽던 자리와 함께 따로 저장하므로 여기서는 저장하지 않는다 */
+  function setProgress(v, quiet, fromReader) {
     var before = myProgress; myProgress = v; U.setProgress(myId, v); updateActs();
     if (quiet) return;
-    S.setProgress(v);
+    if (!fromReader) S.setProgress(v);
     if (before < Al.INVITE_AT && v >= Al.INVITE_AT && v < 1) note('절반을 지났습니다. 이제 이 책을 한 사람에게 건넬 수 있습니다.');
     if (before < 1 && v >= 1) showRules();
     if (cardId === myId && !reviewOpen) renderCard(U.me());
@@ -208,6 +216,7 @@
     return [-Math.round((sheet.offsetWidth + 24) / 2), 0];
   }
   function openInvite() {
+    if (Al.reader.isOpen) Al.reader.close();
     closeCard();
     invForm.reset(); invForm.hidden = false; invDone.hidden = true; busy(invSubmit, false);
     $('#inv-name-err').hidden = true; $('#inv-rel-err').hidden = true;
@@ -305,6 +314,7 @@
     world.pendings.forEach(function (p) { U.addPending(p); });
     U.home(0); settle();
     setProgress(world.me.progress || 0, true);
+    myPlace = world.me.place || 0;
     $('#demo-read').value = pct(myProgress); $('#demo-read-out').textContent = pct(myProgress) + '%';
   }
   /* 초대장을 열고 이름을 적었다 */
@@ -356,7 +366,7 @@
   $('#demo-replay').addEventListener('click', function () { S.reset(); location.reload(); });
 
   document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || Al.reader.isOpen) return;
     if (!sheet.hidden) closeInvite(); else if (!card.hidden) closeCard();
   });
   window.addEventListener('resize', function () { if (!sheet.hidden) { var o = sheetOffset(); U.setOffset(o[0], o[1], 0); } });

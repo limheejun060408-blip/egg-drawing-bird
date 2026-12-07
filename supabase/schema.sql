@@ -23,6 +23,8 @@ create table if not exists al.members (
     or (not is_author and parent_id is not null and rel is not null)
   )
 );
+-- 읽던 자리(인쇄본 쪽 번호, 0부터)
+alter table al.members add column if not exists place smallint not null default 0;
 create unique index if not exists members_one_author on al.members (is_author) where is_author;
 create index if not exists members_parent on al.members (parent_id);
 
@@ -79,7 +81,7 @@ begin
     'status', case when me.joined_at is null then 'invited' else 'in' end,
     'author', v_author,
     'me', jsonb_build_object('id', me.id, 'name', me.name, 'rel', me.rel, 'parent', me.parent_id,
-                             'progress', me.progress, 'is_author', me.is_author),
+                             'progress', me.progress, 'place', me.place, 'is_author', me.is_author),
     'inviter', case when inviter.id is null then null
                     else jsonb_build_object('id', inviter.id, 'name', inviter.name, 'is_author', inviter.is_author) end,
     'author_name', (select name from al.members where is_author),
@@ -131,6 +133,32 @@ begin
   if v is null then raise exception 'invalid_key'; end if;
   return v;
 end $$;
+
+-- ── 읽던 자리: 인쇄본 쪽 번호(0부터)로 남겨, 기기를 바꿔도 같은 자리에서 연다 ──
+create or replace function public.save_place(p_key text, p_place int, p_progress real) returns real
+language plpgsql security definer set search_path = al, pg_catalog, pg_temp as $$
+declare v real;
+begin
+  update al.members
+     set place = greatest(0, least(2000, coalesce(p_place, 0))),
+         progress = greatest(progress, least(1, greatest(0, coalesce(p_progress, 0))))
+   where key = p_key and joined_at is not null and not hidden
+  returning progress into v;
+  if v is null then raise exception 'invalid_key'; end if;
+  return v;
+end $$;
+
+-- ── 책 파일을 내줄지: 책 함수(Edge Function)만 부른다. 브라우저는 부를 수 없다 ──
+create or replace function public.book_access(p_key text) returns text
+language sql stable security definer set search_path = al, pg_catalog, pg_temp as $$
+  select case when is_author then 'author' else 'reader' end
+    from al.members where key = p_key and joined_at is not null and not hidden
+$$;
+
+-- 책 파일은 공개되지 않는 보관함에 둔다. 정책이 없으니 책 함수(서비스 키)만 읽고 쓴다.
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('book', 'book', false, 26214400)
+on conflict (id) do nothing;
 
 -- ── 초대장 쓰기: 절반을 넘게 읽은 사람만, 이름 하나와 관계 하나 ──────────
 create or replace function public.create_invite(p_key text, p_name text, p_rel text) returns jsonb
@@ -212,6 +240,10 @@ revoke all on function public.revoke_invite(text, uuid)                  from pu
 revoke all on function public.save_review(text, text, text, boolean)     from public;
 revoke all on function public.hide_member(text, uuid, boolean)           from public;
 revoke all on function public.keepalive()                                from public;
+revoke all on function public.save_place(text, int, real)                from public;
+revoke all on function public.book_access(text)                          from public, anon, authenticated;
+grant execute on function public.save_place(text, int, real)             to anon, authenticated;
+grant execute on function public.book_access(text)                       to service_role;
 grant execute on function public.enter(text)                             to anon, authenticated;
 grant execute on function public.join_universe(text, text)               to anon, authenticated;
 grant execute on function public.set_progress(text, real)                to anon, authenticated;
