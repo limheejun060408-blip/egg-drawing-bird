@@ -192,7 +192,7 @@
     });
   });
   inviteBtn.addEventListener('click', function () {
-    if (!canInvite()) { note('책의 절반을 읽으면 초대장을 쓸 수 있습니다. 지금은 ' + pct(myProgress) + '%를 읽었습니다.'); return; }
+    if (!canInvite()) { note('1부를 다 읽으면 초대장을 쓸 수 있습니다. 지금은 1부의 ' + Math.min(99, Math.floor(myProgress / Al.INVITE_AT * 100)) + '%를 읽었습니다.'); return; }
     openInvite();
   });
   $('#z-in').addEventListener('click', function () { U.zoomBy(1.4); });
@@ -215,7 +215,7 @@
     var before = myProgress; myProgress = v; U.setProgress(myId, v); updateActs();
     if (quiet) return;
     if (!fromReader) S.setProgress(v);
-    if (before < Al.INVITE_AT && v >= Al.INVITE_AT && v < 1) note('절반을 지났습니다. 이제 이 책을 한 사람에게 건넬 수 있습니다.');
+    if (before < Al.INVITE_AT && v >= Al.INVITE_AT && v < 1) note('1부를 다 읽었습니다. 이제 이 책을 한 사람에게 건넬 수 있습니다. 당신이 건넨 사람은 당신의 행성에서 이어집니다.', 7000);
     if (before < 1 && v >= 1) showRules();
     if (cardId === myId && !reviewOpen) renderCard(U.me());
   }
@@ -282,7 +282,7 @@
   });
   $('#inv-share').addEventListener('click', function () {
     if (!lastInvite || !navigator.share) return;
-    navigator.share({ title: '알을 그리는 새', text: lastInvite.name + ' 님, 「알을 그리는 새」를 건넵니다.', url: lastInvite.link }).catch(function (e) {
+    navigator.share({ title: '알을 그리는 새', text: lastInvite.name + ' 님, 「알을 그리는 새」를 건넵니다.\n이 주소는 ' + lastInvite.name + ' 님만 열 수 있습니다. 1부를 다 읽고 나면 ' + lastInvite.name + ' 님도 이 책을 다른 사람에게 건넬 수 있고, 그 사람들은 ' + lastInvite.name + ' 님에게서 이어집니다.', url: lastInvite.link }).catch(function (e) {
       if (e && e.name === 'AbortError') return;   /* 보내기 창을 그냥 닫았을 때 */
       $('#inv-copy').click();                     /* 보내지 못했으면 주소라도 복사해 둔다 */
     });
@@ -360,6 +360,7 @@
   function showDoor() {
     var inviter = world.inviter, rel = Al.RELS[world.me.rel].label, submit = $('#door-form button[type="submit"]');
     $('#door-from').textContent = inviter.name;
+    $('.door-from-again').textContent = inviter.name;
     $('#door-rel').textContent = rel + ira(rel);
     $('#door-name').value = world.me.name;
     $('#door-hint').textContent = inviter.name + ' 님이 적은 이름입니다. 고쳐도 되고, 실명이 아니어도 됩니다. 이름은 이어진 모든 사람에게 보입니다.';

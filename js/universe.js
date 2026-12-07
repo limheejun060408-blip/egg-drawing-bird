@@ -16,7 +16,7 @@
   var nodes = [], byId = {}, pending = [], ghost = null;
   var meId = null, selectedId = null, hoverId = null, locked = false;
   var anims = [], camAnim = null, viewAnim = null, stars = [], running = false;
-  var K_MIN = 0.32, K_MAX = 3.2, STAR_R = 30, EGG = 2.15;
+  var K_MIN = 0.32, K_MAX = 6, STAR_R = 30, EGG = 2.15;
   var FOCAL = 1400, NEAR = 40, PITCH0 = -0.5, PITCH_MAX = 1.42;
   var solid = true;           // 입체로 보는 중인가
   try { solid = localStorage.getItem('al-view') !== 'flat'; } catch (e) { /* 저장소가 막혀 있으면 입체 */ }

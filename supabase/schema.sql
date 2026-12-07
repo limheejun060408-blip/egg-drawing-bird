@@ -160,7 +160,7 @@ insert into storage.buckets (id, name, public, file_size_limit)
 values ('book', 'book', false, 26214400)
 on conflict (id) do nothing;
 
--- ── 초대장 쓰기: 절반을 넘게 읽은 사람만, 이름 하나와 관계 하나 ──────────
+-- ── 초대장 쓰기: 1부를 다 읽은 사람만, 이름 하나와 관계 하나 ──────────
 create or replace function public.create_invite(p_key text, p_name text, p_rel text) returns jsonb
 language plpgsql security definer set search_path = al, pg_catalog, pg_temp as $$
 declare
@@ -172,7 +172,7 @@ declare
 begin
   select * into me from al.members where key = p_key and joined_at is not null and not hidden;
   if not found then raise exception 'invalid_key'; end if;
-  if not me.is_author and me.progress < 0.5 then raise exception 'not_yet'; end if;
+  if not me.is_author and me.progress < 0.347 then raise exception 'not_yet'; end if;   -- 1부 끝(인쇄본 75쪽) = 76/219
   if p_rel is null or p_rel not in ('family', 'friend', 'teacher', 'student') then raise exception 'bad_rel'; end if;
   if char_length(v_name) not between 1 and 12 then raise exception 'bad_name'; end if;
   select count(*) into v_pending from al.members where parent_id = me.id and joined_at is null;

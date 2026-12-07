@@ -6,6 +6,8 @@
   var P = (Al.planets = {});
 
   var S = 208;            // 구워 두는 그림의 한 변(px)
+  var HI = 512;           // 가까이 갔을 때 다시 굽는 고운 그림의 한 변(px)
+  var OCT = 0;            // 고운 그림을 구울 때만 잡음을 한 겹 더 쌓는다(더 잔 무늬)
   P.VARIANTS = 3;         // 같은 관계라도 행성마다 조금씩 다르게
 
   /* 그림이 구워지기 전 잠깐 쓰는 단색 */
@@ -48,7 +50,7 @@
   function fbmOf(noise) {
     return function (x, y, z, oct) {
       var a = 0.5, f = 1, s = 0, n = 0, i;
-      for (i = 0; i < oct; i++) { s += a * noise(x * f, y * f, z * f); n += a; a *= 0.5; f *= 2.03; }
+      for (i = 0; i < oct + OCT; i++) { s += a * noise(x * f, y * f, z * f); n += a; a *= 0.5; f *= 2.03; }
       var v = 0.5 + 0.78 * (s / n);
       return v < 0 ? 0 : v > 1 ? 1 : v;
     };
@@ -137,44 +139,55 @@
   };
 
   /* ── 굽기 ─────────────────────────────────────────── */
-  function bake(type, variant) {
+  /* 굽기는 줄 단위로 나눌 수 있다. 고운 그림은 화면을 붙들지 않게 몇 ms씩 틈틈이 굽는다 */
+  function bakeStart(type, variant, size, fine) {
     var seed = (Al.REL_ORDER.indexOf(type) + 1) * 1009 + variant * 7919 + 17;
-    var cv = document.createElement('canvas'); cv.width = cv.height = S;
-    var ctx = cv.getContext('2d'), img = ctx.createImageData(S, S), d = img.data;
-    var rnd = Al.rng(seed), noise = makeNoise(seed);
+    var cv = document.createElement('canvas'); cv.width = cv.height = size;
+    var ctx = cv.getContext('2d'), rnd = Al.rng(seed), noise = makeNoise(seed);
     var tilt = (rnd() - 0.5) * 0.8, spin = rnd() * 6.283;
-    var ct = Math.cos(tilt), st = Math.sin(tilt), cs = Math.cos(spin), ss = Math.sin(spin);
-    var shade = SHADERS[type](noise, rnd), atm = ATM[type], o = [0, 0, 0];
-    var R = S / 2 - 1, px, py, u, v, d2, dist, a, z, x1, y1, x2, z2, limb, fr, i;
-    for (py = 0; py < S; py++) {
-      for (px = 0; px < S; px++) {
-        u = (px + 0.5 - S / 2) / R; v = (py + 0.5 - S / 2) / R; d2 = u * u + v * v;
-        dist = Math.sqrt(d2); a = (1 - dist) * R + 0.5;
+    return {
+      cv: cv, ctx: ctx, img: ctx.createImageData(size, size), size: size, fine: fine, py: 0,
+      ct: Math.cos(tilt), st: Math.sin(tilt), cs: Math.cos(spin), ss: Math.sin(spin),
+      shade: SHADERS[type](noise, rnd), atm: ATM[type]
+    };
+  }
+  function bakeRows(b, until) {
+    var S2 = b.size, d = b.img.data, o = [0, 0, 0], R = S2 / 2 - 1, ct = b.ct, st = b.st, cs = b.cs, ss = b.ss, atm = b.atm, shade = b.shade;
+    var px, py, u, v, d2, a, z, x1, y1, x2, z2, fr, i;
+    OCT = b.fine ? 1 : 0;
+    for (py = b.py; py < S2; py++) {
+      v = (py + 0.5 - S2 / 2) / R;
+      for (px = 0; px < S2; px++) {
+        u = (px + 0.5 - S2 / 2) / R; d2 = u * u + v * v;
+        a = (1 - Math.sqrt(d2)) * R + 0.5;
         if (a <= 0) continue;
         if (a > 1) a = 1;
         z = Math.sqrt(Math.max(0, 1 - d2));
         x1 = u * ct - v * st; y1 = u * st + v * ct;
         x2 = x1 * cs + z * ss; z2 = -x1 * ss + z * cs;
         shade(x2, y1, z2, o);
-        limb = 0.6 + 0.4 * Math.pow(z, 0.6);   /* 가장자리로 갈수록 어두워져 공처럼 둥글게 */
-        mul(o, limb);
+        mul(o, 0.6 + 0.4 * Math.pow(z, 0.6));   /* 가장자리로 갈수록 어두워져 공처럼 둥글게 */
         if (atm[1] > 0) { fr = Math.pow(1 - z, 2.4) * atm[1]; to(o, atm[0], fr); }
-        i = (py * S + px) * 4;
+        i = (py * S2 + px) * 4;
         d[i] = o[0] < 0 ? 0 : o[0] > 255 ? 255 : o[0];
         d[i + 1] = o[1] < 0 ? 0 : o[1] > 255 ? 255 : o[1];
         d[i + 2] = o[2] < 0 ? 0 : o[2] > 255 ? 255 : o[2];
         d[i + 3] = a * 255;
       }
+      if (until && (py & 3) === 3 && performance.now() > until) { b.py = py + 1; OCT = 0; return false; }
     }
-    ctx.putImageData(img, 0, 0);
-    return cv;
+    OCT = 0;
+    b.ctx.putImageData(b.img, 0, 0); b.img = null;
+    return true;
   }
+  function bake(type, variant) { var b = bakeStart(type, variant, S, false); bakeRows(b, 0); return b.cv; }
 
   /* 빛. 별이 +x 쪽에 있고, lz만큼 보는 사람 쪽으로(음수면 행성 뒤쪽으로) 기울어 있다.
      별이 행성 뒤에 있으면 초승달처럼 가장자리만 빛나고, 앞에 있으면 거의 보름달이 된다.
      shade: 밤 쪽을 덮는 그늘. glow: 빛 쪽 가장자리의 대기 빛과 반짝임(더해서 그린다) */
-  var LZ = [-0.75, -0.5, -0.25, 0, 0.2, 0.4, 0.6, 0.8, 0.94], LIGHTS = LZ.map(function (lz) {
-    var M = 128, sh = document.createElement('canvas'), gl = document.createElement('canvas'); sh.width = sh.height = gl.width = gl.height = M;
+  var LZ = [-0.75, -0.5, -0.25, 0, 0.2, 0.4, 0.6, 0.8, 0.94];
+  function makeLight(lz, M) {
+    var sh = document.createElement('canvas'), gl = document.createElement('canvas'); sh.width = sh.height = gl.width = gl.height = M;
     var si = sh.getContext('2d').createImageData(M, M), gi = gl.getContext('2d').createImageData(M, M), sd = si.data, gd = gi.data;
     var R = M / 2 - 1, lx = Math.sqrt(1 - lz * lz), hx = lx, hz = lz + 1, hl = Math.hypot(hx, hz), px, py, u, v, d2, a, z, lam, lit, rim, spec, i;
     hx /= hl; hz /= hl;
@@ -192,11 +205,13 @@
     }
     sh.getContext('2d').putImageData(si, 0, 0); gl.getContext('2d').putImageData(gi, 0, 0);
     return { shade: sh, glow: gl };
-  });
+  }
+  var LIGHTS = LZ.map(function (lz) { return makeLight(lz, 128); }), LIGHTS_HI = [];
   function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-  function lightOf(lz) {
+  function lightOf(lz, fine) {
     var best = 0, bd = 9, i;
     for (i = 0; i < LZ.length; i++) if (Math.abs(LZ[i] - lz) < bd) { bd = Math.abs(LZ[i] - lz); best = i; }
+    if (fine) { if (LIGHTS_HI[best]) return LIGHTS_HI[best]; wantFine('L:' + best); }
     return LIGHTS[best];
   }
 
@@ -231,16 +246,54 @@
   };
   P.onBake = function (fn) { listeners.push(fn); };
 
+  /* 가까이 다가가 그림이 굽힌 크기보다 커지면, 그 행성만 고운 그림으로 다시 굽는다.
+     한 번에 몇 ms씩만 굽고 쉬어서 움직임이 끊기지 않는다. 다 구워지면 그때부터 바꿔 그린다 */
+  var fineStore = {}, fineQueue = [], fineJob = null, finePumping = false;
+  function wantFine(key) {
+    if (fineStore[key] !== undefined) return;
+    fineStore[key] = null; fineQueue.push(key);
+    if (!finePumping) { finePumping = true; setTimeout(finePump, 30); }
+  }
+  function finePump() {
+    var until = performance.now() + 10, key, parts;
+    if (!fineJob) {
+      key = fineQueue.shift();
+      if (!key) { finePumping = false; return; }
+      parts = key.split(':');
+      if (parts[0] === 'L') { LIGHTS_HI[+parts[1]] = makeLight(LZ[+parts[1]], 256); fineStore[key] = true; setTimeout(finePump, 16); return; }
+      fineJob = { key: key, b: bakeStart(parts[0], +parts[1], HI, true) };
+    }
+    if (bakeRows(fineJob.b, until)) {
+      fineStore[fineJob.key] = fineJob.b.cv; key = fineJob.key; fineJob = null;
+      listeners.forEach(function (fn) { fn(key); });
+    }
+    setTimeout(finePump, 16);
+  }
+  function fineOf(type, variant) {
+    var key = type + ':' + (variant % P.VARIANTS);
+    if (fineStore[key]) return fineStore[key];
+    wantFine(key); return null;
+  }
+  /* 지금 이 그림판에서 반지름 r이 실제로 몇 화소인가 */
+  function devScale(ctx) {
+    if (!ctx.getTransform) return 1;
+    var m = ctx.getTransform(); return Math.sqrt(m.a * m.a + m.b * m.b);
+  }
+
   /* 읽은 분량 → 밝기 */
   P.brightOf = function (progress) { return 0.3 + 0.7 * Math.pow(Math.max(0, Math.min(1, progress)), 0.8); };
 
   /* 행성 하나. ang은 화면에서 빛이 오는 방향, lz는 빛이 보는 사람 쪽으로 기운 정도(-1~1) */
   P.paint = function (ctx, type, variant, x, y, r, ang, bright, lz) {
-    var sp = P.get(type, variant), L = lightOf(lz == null ? 0.45 : lz), ga = ctx.globalAlpha;
+    var dev = 2 * r * devScale(ctx), sp = P.get(type, variant), ga = ctx.globalAlpha;
+    if (sp && dev > S * 1.12) sp = fineOf(type, variant) || sp;
+    var L = lightOf(lz == null ? 0.45 : lz, dev > 128 * 1.4);
     ctx.save(); ctx.translate(x, y);
     if (sp) ctx.drawImage(sp, -r, -r, 2 * r, 2 * r);
     else { ctx.fillStyle = P.FLAT[type]; ctx.beginPath(); ctx.arc(0, 0, r * 0.985, 0, 6.2832); ctx.fill(); }
-    ctx.rotate(ang); ctx.drawImage(L.shade, -r, -r, 2 * r, 2 * r);
+    /* 그늘은 행성보다 아주 조금 크게 덮는다. 같은 크기면 가장자리 한 줄이 밤 쪽에서도 밝게 남는다 */
+    var rs = r * 1.015;
+    ctx.rotate(ang); ctx.drawImage(L.shade, -rs, -rs, 2 * rs, 2 * rs);
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * (0.35 + 0.65 * bright);
     ctx.drawImage(L.glow, -r, -r, 2 * r, 2 * r);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = ga; ctx.rotate(-ang);

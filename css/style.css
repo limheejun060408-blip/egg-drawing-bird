@@ -222,6 +222,7 @@ svg { display: block; }
 .invitation h2 em { font-style: normal; background: linear-gradient(transparent 62%, rgba(240, 138, 115, .55) 62%, rgba(240, 138, 115, .55) 92%, transparent 92%); }
 .invitation .byline { margin-top: 10px; font-size: 13.5px; color: var(--on-paper-2); }
 .invitation .body { margin-top: 18px; font-family: var(--f-display); font-size: 15.5px; line-height: 1.85; letter-spacing: -.01em; text-wrap: pretty; }
+.invitation .body-pass { margin-top: 12px; }
 .rel-row { display: grid; grid-template-columns: repeat(4, 1fr); margin: 20px -6px 0; padding: 14px 0 12px; border-top: 1px solid var(--paper-rule); border-bottom: 1px solid var(--paper-rule); }
 .rel-row li { display: grid; justify-items: center; gap: 5px; font-size: 13.5px; line-height: 1.2; color: var(--on-paper-2); }
 .rel-row canvas { width: 34px; height: 34px; display: block; }
