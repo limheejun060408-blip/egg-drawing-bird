@@ -1,5 +1,5 @@
 /* 알을 그리는 새 · 우주 지도
-   지은이는 가운데의 별, 읽는 사람은 행성, 책이 건네진 길은 손으로 그은 선. */
+   지은이는 가운데의 별('알'), 읽는 사람은 행성, 책이 건네진 길은 손으로 그은 선. */
 (function () {
   'use strict';
   var Al = window.Al, P = Al.planets;
@@ -188,7 +188,7 @@
   function drawSky(t) {
     ctx.fillStyle = INK; ctx.fillRect(0, 0, W, H);
     var st = byId.author, px = sx(st.x), py = sy(st.y), rad = Math.max(380, 560 * cam.k), g = ctx.createRadialGradient(px, py, 0, px, py, rad);
-    g.addColorStop(0, 'rgba(255,196,128,0.12)'); g.addColorStop(0.45, 'rgba(255,170,110,0.035)'); g.addColorStop(1, 'rgba(255,170,110,0)');
+    g.addColorStop(0, 'rgba(255,196,128,0.085)'); g.addColorStop(0.45, 'rgba(255,170,110,0.025)'); g.addColorStop(1, 'rgba(255,170,110,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     var T = 1000, i, s, bx, by, x, y, a;
     for (i = 0; i < stars.length; i++) {
@@ -207,14 +207,14 @@
     var fl = RM ? 1 : 1 + 0.035 * Math.sin(t * 1.3) + 0.02 * Math.sin(t * 3.7 + 1), g;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, 190 * fl);
-    g.addColorStop(0, 'rgba(255,186,110,0.30)'); g.addColorStop(0.3, 'rgba(255,160,90,0.09)'); g.addColorStop(1, 'rgba(255,150,80,0)');
+    g.addColorStop(0, 'rgba(255,186,110,0.21)'); g.addColorStop(0.3, 'rgba(255,160,90,0.06)'); g.addColorStop(1, 'rgba(255,150,80,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.x, n.y, 190 * fl, 0, 6.2832); ctx.fill();
     g = ctx.createRadialGradient(n.x, n.y, STAR_R * 0.5, n.x, n.y, STAR_R * 2.5 * fl);
-    g.addColorStop(0, 'rgba(255,226,170,0.85)'); g.addColorStop(0.42, 'rgba(255,190,110,0.28)'); g.addColorStop(1, 'rgba(255,170,90,0)');
+    g.addColorStop(0, 'rgba(255,220,160,0.6)'); g.addColorStop(0.42, 'rgba(255,186,110,0.19)'); g.addColorStop(1, 'rgba(255,170,90,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.x, n.y, STAR_R * 2.5 * fl, 0, 6.2832); ctx.fill();
     ctx.restore();
     g = ctx.createRadialGradient(n.x - 5, n.y - 6, 0, n.x, n.y, STAR_R);
-    g.addColorStop(0, '#fffaf0'); g.addColorStop(0.55, '#ffeec8'); g.addColorStop(0.9, '#ffd492'); g.addColorStop(1, '#ffbe6e');
+    g.addColorStop(0, '#fbeed6'); g.addColorStop(0.55, '#f5dcab'); g.addColorStop(0.9, '#eabb78'); g.addColorStop(1, '#d99d58');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.x, n.y, STAR_R, 0, 6.2832); ctx.fill();
   }
   function drawEgg(n) {
@@ -315,7 +315,6 @@
       a = strong ? 1 : zoomA * (0.62 + 0.38 * n.progress);
       var below = n.id === 'author' ? STAR_R : n.id === meId ? n.r * EGG * 1.12 : n.r + (n.review ? n.r * 0.5 : 0);
       label(n.name, sx(n.x), sy(n.y) + below * k + 7, n.id === meId || n.id === 'author' ? 14 : 12.5, a, strong ? 600 : 400);
-      if (n.id === 'author') label('지은이', sx(n.x), sy(n.y) + below * k + 25, 11.5, 0.7, 400);
     }
     for (i = 0; i < gs.length; i++) {
       n = gs[i];
@@ -409,7 +408,7 @@
   /* ── 바깥에서 쓰는 것들 ───────────────────────────── */
   U.init = function (canvas) {
     cv = canvas; ctx = cv.getContext('2d'); resize(); makeStars();
-    makeNode({ id: 'author', name: Al.AUTHOR.name });
+    makeNode({ id: 'author', name: Al.AUTHOR.mapName });
     Al.people.forEach(makeNode);
     nodes.forEach(sizeOf);
     layout(); bind();

@@ -41,7 +41,7 @@
 
   /* ── 말 만들기 ────────────────────────────────────── */
   function relLine(n) {
-    if (n.id === 'author') return '지은이';
+    if (n.id === 'author') return '지은이 ' + Al.AUTHOR.name;
     var p = U.node(n.parent), me = U.me(), rel = Al.RELS[n.rel].label;
     var whose = p.id === 'author' ? '지은이의 ' : (me && p.id === me.id) ? '나의 ' : p.name + ' 님의 ';
     return whose + rel;
@@ -229,7 +229,7 @@
     var lg = $('#legend-rels'), dr = $('#door-rels');
     Al.REL_ORDER.forEach(function (key, i) {
       var r = Al.RELS[key], li = el('li'), c = document.createElement('canvas');
-      li.appendChild(c); li.appendChild(el('b', null, r.label)); li.appendChild(el('span', null, r.look)); lg.appendChild(li);
+      li.appendChild(c); li.appendChild(el('b', null, r.label)); lg.appendChild(li);
       P.thumb(c, key, { size: 26 });
 
       var li2 = el('li', key === Al.DEMO.rel ? 'is-you' : null), c2 = document.createElement('canvas');

@@ -25,7 +25,7 @@
   };
   Al.REL_ORDER = ['family', 'friend', 'teacher', 'student', 'colleague'];
 
-  Al.AUTHOR = { id: 'author', name: '임희준' };
+  Al.AUTHOR = { id: 'author', name: '임희준', mapName: '알' };
   Al.BOOK = { title: '알을 그리는 새' };
 
   /* 초대장을 쓸 권한이 열리는 분량 */

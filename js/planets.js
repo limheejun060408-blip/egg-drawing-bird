@@ -288,10 +288,10 @@
     cv.width = cv.height = Math.round(size * dpr);
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size, size);
     g = ctx.createRadialGradient(c, c, r * 0.6, c, c, c);
-    g.addColorStop(0, 'rgba(255,214,150,0.75)'); g.addColorStop(0.45, 'rgba(255,186,110,0.26)'); g.addColorStop(1, 'rgba(255,170,90,0)');
+    g.addColorStop(0, 'rgba(255,214,150,0.55)'); g.addColorStop(0.45, 'rgba(255,186,110,0.18)'); g.addColorStop(1, 'rgba(255,170,90,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, c, 0, 6.2832); ctx.fill();
     g = ctx.createRadialGradient(c - r * 0.2, c - r * 0.25, 0, c, c, r);
-    g.addColorStop(0, '#fffaf0'); g.addColorStop(0.55, '#ffeec8'); g.addColorStop(0.9, '#ffd492'); g.addColorStop(1, '#ffbe6e');
+    g.addColorStop(0, '#fbeed6'); g.addColorStop(0.55, '#f5dcab'); g.addColorStop(0.9, '#eabb78'); g.addColorStop(1, '#d99d58');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, r, 0, 6.2832); ctx.fill();
   };
 
