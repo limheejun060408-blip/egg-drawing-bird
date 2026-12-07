@@ -1,0 +1,4 @@
+.impeccable/review/
+.impeccable/mocks/
+.playwright-mcp/
+.impeccable/hook.cache.json

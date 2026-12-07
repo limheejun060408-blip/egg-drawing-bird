@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14130f">
+<title>알을 그리는 새</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="is-door">
+
+<canvas id="sky" tabindex="0" aria-label="책이 건네진 길을 그린 지도입니다. 끌어서 움직이고, 휠이나 두 손가락으로 확대합니다. 화살표와 더하기, 빼기 글쇠로도 움직입니다.">
+  <ul id="sky-list"></ul>
+</canvas>
+
+<header class="mast">
+  <h1>알을 그리는 새</h1>
+  <p>임희준 지음</p>
+</header>
+
+<aside class="legend" id="legend" aria-labelledby="legend-h">
+  <button class="legend-toggle" id="legend-toggle" type="button" aria-expanded="false" aria-controls="legend-body">빛깔 읽는 법</button>
+  <div class="legend-body" id="legend-body">
+    <h2 id="legend-h">빛깔 읽는 법</h2>
+    <p class="legend-lead">행성의 빛깔은 책을 건넨 사람이 그 사람을 무엇이라 불렀는지를 말합니다.</p>
+    <ul class="legend-rels" id="legend-rels"></ul>
+    <ul class="legend-notes">
+      <li><canvas class="key key-star" id="key-star" aria-hidden="true"></canvas>가운데의 별은 지은이</li>
+      <li><span class="key key-bright" aria-hidden="true"><i></i><i></i><i></i></span>밝을수록 많이 읽은 사람</li>
+      <li><canvas class="key key-ring" id="key-ring" aria-hidden="true"></canvas>고리는 감상을 남긴 사람</li>
+      <li><svg class="key key-line" viewBox="0 0 34 14" aria-hidden="true"><path d="M2 9c5-4 8 3 14 0s9-5 16-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>선은 책이 건네진 길</li>
+    </ul>
+  </div>
+</aside>
+
+<nav class="acts" aria-label="할 수 있는 일">
+  <button class="btn btn-main" id="open-book" type="button"><span id="open-book-label">책 펼치기</span></button>
+  <button class="btn btn-line" id="open-invite" type="button" aria-describedby="invite-lock">
+    <span>초대장 쓰기</span>
+    <small id="invite-lock">절반을 읽으면 열립니다</small>
+  </button>
+</nav>
+
+<div class="view" role="group" aria-label="지도 보기">
+  <button type="button" id="z-in" aria-label="확대">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13" /></svg>
+  </button>
+  <button type="button" id="z-out" aria-label="축소">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13" /></svg>
+  </button>
+  <button type="button" id="z-home" aria-label="내 자리로">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.9 17.6c-1.3 1.8-3 2.9-4.9 2.9-3.6 0-6.3-3.6-6.3-8 0-4.3 2.9-9 6.3-9s6.3 4.700 6.3 9" /><circle cx="12" cy="13" r="2.1" class="fill" /></svg>
+  </button>
+</div>
+
+<section class="slip card" id="card" hidden aria-live="polite"></section>
+
+<section class="slip sheet" id="invite" hidden role="dialog" aria-labelledby="invite-h">
+  <button class="x" type="button" id="invite-x" aria-label="초대장 쓰기 닫기">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11" /></svg>
+  </button>
+
+  <form id="invite-form" novalidate>
+    <h2 id="invite-h">초대장 쓰기</h2>
+    <p class="lead">한 번에 한 사람에게, 이름을 불러 건넵니다.</p>
+
+    <label class="field-label" for="inv-name">건넬 사람의 이름</label>
+    <input class="line-input" id="inv-name" name="name" type="text" maxlength="12" autocomplete="off" placeholder="그 사람을 부르는 이름" aria-describedby="inv-name-err">
+    <p class="err" id="inv-name-err" hidden></p>
+
+    <fieldset class="rel-pick">
+      <legend>이 사람은 나의</legend>
+      <div class="rel-options" id="inv-rels"></div>
+    </fieldset>
+    <p class="err" id="inv-rel-err" hidden></p>
+
+    <p class="fine">초대장은 그 사람만 열 수 있습니다. 이 소리가 닿았으면 하는 사람에게 건네 주십시오.</p>
+    <button class="btn btn-main" type="submit">초대장 만들기</button>
+  </form>
+
+  <div id="invite-done" hidden>
+    <h2 id="invite-done-h" tabindex="-1"></h2>
+    <p class="lead" id="invite-done-lead"></p>
+    <div class="addr">
+      <span id="inv-addr"></span>
+      <button class="btn btn-ink" type="button" id="inv-copy">주소 복사</button>
+    </div>
+    <p class="fine demo-fine">시연용 주소입니다. 실제로 보내는 일은 저장소를 붙인 뒤에 됩니다.</p>
+    <button class="btn btn-main" type="button" id="inv-back">지도로 돌아가기</button>
+  </div>
+</section>
+
+<div class="door" id="door" role="dialog" aria-modal="true" aria-labelledby="door-h">
+  <form class="slip invitation" id="door-form" novalidate>
+    <canvas class="invitation-planet" id="door-planet" aria-hidden="true"></canvas>
+    <h2 id="door-h" tabindex="-1"><span id="door-from"></span> 님이 당신을 <em id="door-rel"></em> 부르며 이&nbsp;책을 건넸습니다.</h2>
+    <p class="byline">「알을 그리는 새」 · 임희준 지음</p>
+    <p class="body">이곳에서는 책을 건넨 사람과 받은 사람이 선으로 이어집니다. 가운데의 별은 지은이이고, 행성은 읽는 사람들입니다. 건넨 사람이 당신을 무엇이라 불렀는지에 따라 행성의 빛깔이 정해집니다.</p>
+    <ul class="rel-row" id="door-rels" aria-label="관계와 행성의 빛깔"></ul>
+
+    <label class="field-label" for="door-name">이 우주에서 불릴 이름</label>
+    <input class="line-input" id="door-name" name="name" type="text" maxlength="12" autocomplete="off" aria-describedby="door-hint door-err">
+    <p class="hint" id="door-hint"></p>
+    <p class="err" id="door-err" hidden></p>
+
+    <div class="door-go">
+      <button class="btn btn-main" type="submit">이어지기</button>
+      <p class="fine">이어진 뒤에 책이 펼쳐집니다.</p>
+    </div>
+  </form>
+</div>
+
+<details class="demo" id="demo">
+  <summary>시연용 조작</summary>
+  <div class="demo-body">
+    <label for="demo-read">내가 읽은 분량 <output id="demo-read-out" for="demo-read">0%</output></label>
+    <input type="range" id="demo-read" min="0" max="100" step="1" value="0">
+    <button type="button" id="demo-replay">초대받는 순간부터 다시 보기</button>
+    <p>이름과 감상은 모두 지어낸 것입니다. 책 화면과 저장은 아직 붙지 않았습니다.</p>
+  </div>
+</details>
+
+<div class="notes" id="notes" aria-live="polite"></div>
+
+<script src="js/data.js"></script>
+<script src="js/planets.js"></script>
+<script src="js/universe.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

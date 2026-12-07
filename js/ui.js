@@ -1,0 +1,317 @@
+/* 알을 그리는 새 · 지도 위의 쪽지와 단추들 */
+(function () {
+  'use strict';
+  var Al = window.Al, U = Al.universe, P = Al.planets;
+  function $(s) { return document.querySelector(s); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function narrow() { return window.innerWidth <= 720; }
+  function pct(v) { return Math.round(v * 100); }
+  /* 받침이 있으면 '이라', 없으면 '라' */
+  function ira(word) { var c = word.charCodeAt(word.length - 1); return (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0) ? '이라' : '라'; }
+  var store = { get: function (k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* 무시 */ } }, clear: function () { try { sessionStorage.clear(); } catch (e) { /* 무시 */ } } };
+
+  var body = document.body, card = $('#card'), sheet = $('#invite'), door = $('#door'), notes = $('#notes');
+  var cardId = null, reviewOpen = false, myProgress = 0, rulesShown = false;
+
+  /* ── 알림 쪽지 ────────────────────────────────────── */
+  function dismiss(n) { if (!n || !n.isConnected) return; n.classList.add('is-out'); setTimeout(function () { n.remove(); }, 520); }
+  function note(text, ms) {
+    Array.prototype.slice.call(notes.querySelectorAll('.note:not(.rules)')).forEach(dismiss);
+    var n = el('p', 'slip note', text); notes.appendChild(n);
+    setTimeout(function () { dismiss(n); }, ms || 5200);
+    return n;
+  }
+  var ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
+  var ICON_OUT = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4"/></svg>';
+  function xButton(label, fn) { var b = el('button', 'x'); b.type = 'button'; b.setAttribute('aria-label', label); b.innerHTML = ICON_X; b.addEventListener('click', fn); return b; }
+
+  /* 책을 끝까지 읽은 사람에게 건네는 규칙을 가볍게 알린다 */
+  function showRules() {
+    if (rulesShown) return; rulesShown = true;
+    var n = el('section', 'slip note rules');
+    n.appendChild(xButton('닫기', function () { dismiss(n); }));
+    n.appendChild(el('h2', null, '이제 이 책을 건넬 수 있습니다.'));
+    var ul = el('ul');
+    ['한 번에 한 사람에게, 이름을 불러 건넵니다.', '초대장은 그 사람만 열 수 있습니다.', '이 소리가 닿았으면 하는 사람에게 건네 주십시오.'].forEach(function (t) { ul.appendChild(el('li', null, t)); });
+    n.appendChild(ul);
+    var acts = el('div', 'card-acts'), go = el('button', 'btn btn-main', '초대장 쓰기'); go.type = 'button';
+    go.addEventListener('click', function () { dismiss(n); openInvite(); });
+    acts.appendChild(go); n.appendChild(acts); notes.appendChild(n);
+  }
+
+  /* ── 말 만들기 ────────────────────────────────────── */
+  function relLine(n) {
+    if (n.id === 'author') return '지은이';
+    var p = U.node(n.parent), me = U.me(), rel = Al.RELS[n.rel].label;
+    var whose = p.id === 'author' ? '지은이의 ' : (me && p.id === me.id) ? '나의 ' : p.name + ' 님의 ';
+    return whose + rel;
+  }
+  function readLine(v) { return v <= 0 ? '아직 책을 펴지 않았습니다.' : v >= 1 ? '끝까지 읽었습니다.' : pct(v) + '%를 읽었습니다.'; }
+
+  /* ── 행성 카드 ────────────────────────────────────── */
+  function closeCard() { if (card.hidden) return; card.hidden = true; cardId = null; reviewOpen = false; U.select(null); }
+  function renderCard(n) {
+    var me = U.me(), isMe = me && n.id === me.id, head = el('div', 'card-head'), pic, txt = el('div');
+    card.textContent = '';
+    card.appendChild(xButton('닫기', closeCard));
+    if (n.id === 'author') { pic = document.createElement('canvas'); pic.className = 'card-star'; }
+    else if (n.isPending) pic = el('div', 'card-ghost');
+    else { pic = document.createElement('canvas'); }
+    head.appendChild(pic);
+    txt.appendChild(el('h2', null, n.name + (isMe ? ' (나)' : '')));
+    txt.appendChild(el('p', 'who', n.isPending ? '나의 ' + Al.RELS[n.rel].label + ' · 아직 열지 않은 초대' : relLine(n)));
+    head.appendChild(txt); card.appendChild(head);
+    if (n.id === 'author') P.starThumb(pic, 56);
+    else if (pic.tagName === 'CANVAS') P.thumb(pic, n.rel, { size: 56, variant: n.variant, ring: !!n.review, bright: P.brightOf(n.progress) });
+
+    if (n.id === 'author') {
+      card.appendChild(el('p', 'facts', '이 책이 처음 건네진 자리입니다. 지금 ' + (U.nodes().length - 1) + '명이 이어져 있습니다.'));
+      return;
+    }
+    if (n.isPending) {
+      card.appendChild(el('p', 'facts', n.name + ' 님이 초대장을 열고 이름을 적으면, 당신의 행성에서 선이 그어집니다.'));
+      var pa = el('div', 'card-acts'), acc = el('button', 'btn-demo', '시연: ' + n.name + ' 님이 초대장을 연 것으로 해 보기'), back = el('button', 'btn btn-ink', '초대 거두기');
+      acc.type = back.type = 'button';
+      acc.addEventListener('click', function () {
+        var id = n.id, name = n.name; card.hidden = true; cardId = null;
+        body.classList.add('is-arriving');
+        U.acceptPending(id).then(function () { body.classList.remove('is-arriving'); buildList(); return U.home(1100); }).then(function () { note(name + ' 님과 이어졌습니다.'); });
+      });
+      back.addEventListener('click', function () { var name = n.name; U.removePending(n.id); card.hidden = true; cardId = null; note(name + ' 님에게 쓴 초대를 거두었습니다.'); });
+      pa.appendChild(acc); pa.appendChild(back); card.appendChild(pa);
+      return;
+    }
+    var passed = n.children.length;
+    card.appendChild(el('p', 'facts', readLine(n.progress) + (passed ? ' ' + passed + '명에게 건넸습니다.' : '')));
+
+    if (n.review && (n.review.open || isMe)) {
+      var q = el('blockquote');
+      if (n.review.kind === 'link') {
+        var a = el('a', 'review-link'); a.href = n.review.url || '#'; a.rel = 'noopener'; if (/^https?:/.test(a.href)) a.target = '_blank';
+        a.appendChild(el('span', null, n.review.text)); a.insertAdjacentHTML('beforeend', ICON_OUT); q.appendChild(a);
+        if (n.review.url === '#') a.addEventListener('click', function (e) { e.preventDefault(); note('시연용 감상이라 이어진 글이 없습니다.'); });
+      } else q.textContent = n.review.text;
+      card.appendChild(q);
+      if (isMe && !n.review.open) card.appendChild(el('p', 'muted', '지은이에게만 보입니다.'));
+    } else if (n.review) {
+      var m = el('blockquote', 'muted', '지은이에게만 남긴 감상이 있습니다.'); card.appendChild(m);
+    }
+
+    if (isMe) {
+      if (reviewOpen) { card.appendChild(reviewForm(n)); return; }
+      var acts = el('div', 'card-acts'), w = el('button', 'btn btn-ink', n.review ? '감상 고치기' : '감상 남기기'); w.type = 'button';
+      w.addEventListener('click', function () { reviewOpen = true; renderCard(n); var t = card.querySelector('textarea'); if (t) t.focus(); });
+      acts.appendChild(w); card.appendChild(acts);
+    }
+  }
+  function reviewForm(n) {
+    var f = el('form', 'review-form'); f.noValidate = true;
+    var l1 = el('label', 'field-label', '감상'), ta = document.createElement('textarea'); ta.rows = 4; ta.maxLength = 600; ta.placeholder = '오래 멈춘 자리, 고개를 갸웃한 자리를 적어 주십시오.';
+    l1.appendChild(ta);
+    var l2 = el('label', 'field-label', '다른 곳에 쓴 글이 있다면 그 주소'), url = document.createElement('input'); url.type = 'url'; url.placeholder = 'https://'; url.inputMode = 'url';
+    l2.appendChild(url);
+    var fs = el('fieldset'); fs.appendChild(el('legend', null, '누가 읽을 수 있나요'));
+    [['open', '이어진 모든 사람'], ['author', '지은이에게만']].forEach(function (o, i) {
+      var l = el('label', 'radio'), r = document.createElement('input'); r.type = 'radio'; r.name = 'vis'; r.value = o[0]; r.checked = n.review ? (n.review.open ? i === 0 : i === 1) : i === 0;
+      l.appendChild(r); l.appendChild(el('span', null, o[1])); fs.appendChild(l);
+    });
+    var err = el('p', 'err'); err.hidden = true; err.setAttribute('role', 'alert');
+    var acts = el('div', 'card-acts'), ok = el('button', 'btn btn-main', '남기기'), no = el('button', 'btn btn-ink', '그만두기'); ok.type = 'submit'; no.type = 'button';
+    ok.style.minHeight = '42px'; ok.style.fontSize = '14.5px'; ok.style.padding = '7px 20px';
+    acts.appendChild(ok); acts.appendChild(no);
+    if (n.review) { if (n.review.kind === 'link') url.value = n.review.url; else ta.value = n.review.text; }
+    f.appendChild(l1); f.appendChild(l2); f.appendChild(fs); f.appendChild(err); f.appendChild(acts);
+    no.addEventListener('click', function () { reviewOpen = false; renderCard(n); });
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var text = ta.value.trim(), link = url.value.trim();
+      if (!text && !link) { err.textContent = '감상을 적거나, 글의 주소를 붙여 주십시오.'; err.hidden = false; ta.focus(); return; }
+      if (link && !/^https?:\/\/\S+\.\S+/.test(link)) { err.textContent = '주소는 https://로 시작하게 붙여 주십시오.'; err.hidden = false; url.focus(); return; }
+      var open = f.querySelector('input[name="vis"]:checked').value === 'open';
+      U.setReview(n.id, link ? { kind: 'link', open: open, text: text || '다른 곳에 남긴 글', url: link } : { kind: 'text', open: open, text: text });
+      reviewOpen = false; renderCard(n); buildList();
+      note(open ? '감상을 남겼습니다. 당신의 행성에 고리가 생겼습니다.' : '감상을 지은이에게만 남겼습니다. 당신의 행성에 고리가 생겼습니다.');
+    });
+    return f;
+  }
+  function placeCard() {
+    if (card.hidden || narrow() || !cardId) return;
+    var s = U.screenOf(cardId); if (!s) return;
+    var w = card.offsetWidth, h = card.offsetHeight, gap = 20, x = s.x + s.r + gap, y;
+    if (x + w > window.innerWidth - 16) x = s.x - s.r - gap - w;
+    if (x < 16) x = 16;
+    y = Math.max(16, Math.min(window.innerHeight - h - 16, s.y - Math.min(h * 0.32, 64)));
+    card.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
+  }
+  U.onFrame = placeCard;
+  U.onSelect = function (n) {
+    if (!n) { if (!card.hidden) { card.hidden = true; cardId = null; reviewOpen = false; } return; }
+    if (!sheet.hidden) closeInvite(true);
+    if (cardId !== n.id) reviewOpen = false;
+    Array.prototype.slice.call(notes.querySelectorAll('.note:not(.rules)')).forEach(dismiss);
+    cardId = n.id; renderCard(n); card.hidden = false; placeCard();
+  };
+
+  /* ── 아래쪽 단추들 ────────────────────────────────── */
+  var bookBtn = $('#open-book'), inviteBtn = $('#open-invite');
+  function canInvite() { return myProgress >= Al.INVITE_AT; }
+  function updateActs() {
+    $('#open-book-label').textContent = myProgress <= 0 ? '책 펼치기' : myProgress >= 1 ? '다시 읽기' : '이어 읽기 · ' + pct(myProgress) + '%';
+    if (canInvite()) inviteBtn.removeAttribute('aria-disabled'); else inviteBtn.setAttribute('aria-disabled', 'true');
+  }
+  bookBtn.addEventListener('click', function () { note('책 화면은 다음 단계에서 붙입니다. 지금은 오른쪽 위 ‘시연용 조작’에서 읽은 분량을 움직여 볼 수 있습니다.', 7000); });
+  inviteBtn.addEventListener('click', function () {
+    if (!canInvite()) { note('책의 절반을 읽으면 초대장을 쓸 수 있습니다. 지금은 ' + pct(myProgress) + '%를 읽었습니다.'); return; }
+    openInvite();
+  });
+  $('#z-in').addEventListener('click', function () { U.zoomBy(1.4); });
+  $('#z-out').addEventListener('click', function () { U.zoomBy(1 / 1.4); });
+  $('#z-home').addEventListener('click', function () { U.home(); });
+
+  function setProgress(v, quiet) {
+    var before = myProgress; myProgress = v; U.setProgress('me', v); updateActs(); store.set('al-read', String(v));
+    if (quiet) return;
+    if (before < Al.INVITE_AT && v >= Al.INVITE_AT && v < 1) note('절반을 지났습니다. 이제 이 책을 한 사람에게 건넬 수 있습니다.');
+    if (before < 1 && v >= 1) showRules();
+    if (cardId === 'me' && !reviewOpen) renderCard(U.me());
+  }
+
+  /* ── 초대장 쓰기 ──────────────────────────────────── */
+  var invForm = $('#invite-form'), invDone = $('#invite-done'), invName = $('#inv-name'), invRels = $('#inv-rels'), relLook;
+  function chosenRel() { var r = invRels.querySelector('input:checked'); return r ? r.value : null; }
+  function syncGhost() {
+    var rel = chosenRel(); U.setGhost({ name: invName.value.trim(), rel: rel });
+    relLook.textContent = rel ? Al.RELS[rel].look : '';
+  }
+  function sheetOffset() {
+    if (narrow()) return [0, -Math.round(Math.min(sheet.offsetHeight, window.innerHeight * 0.78) / 2) + 26];
+    return [-Math.round((sheet.offsetWidth + 24) / 2), 0];
+  }
+  function openInvite() {
+    closeCard();
+    invForm.reset(); invForm.hidden = false; invDone.hidden = true;
+    $('#inv-name-err').hidden = true; $('#inv-rel-err').hidden = true;
+    sheet.hidden = false; sheet.scrollTop = 0; body.classList.add('is-inviting');
+    U.setGhost({ name: '', rel: null }); relLook.textContent = '';
+    var o = sheetOffset(); U.setOffset(o[0], o[1]);
+    if (!narrow()) invName.focus();
+  }
+  function closeInvite(keepFocus) {
+    if (sheet.hidden) return;
+    sheet.hidden = true; body.classList.remove('is-inviting'); U.setGhost(null); U.setOffset(0, 0);
+    if (!keepFocus) inviteBtn.focus();
+  }
+  $('#invite-x').addEventListener('click', function () { closeInvite(); });
+  invName.addEventListener('input', function () { $('#inv-name-err').hidden = true; syncGhost(); });
+  invForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = invName.value.trim(), rel = chosenRel(), e1 = $('#inv-name-err'), e2 = $('#inv-rel-err');
+    e1.hidden = e2.hidden = true;
+    if (!name) { e1.textContent = '건넬 사람의 이름을 적어 주십시오.'; e1.hidden = false; invName.focus(); return; }
+    if (!rel) { e2.textContent = '이 사람이 당신에게 누구인지 하나를 골라 주십시오.'; e2.hidden = false; invRels.querySelector('input').focus(); return; }
+    U.addPending({ name: name, rel: rel });
+    var code = Math.random().toString(36).slice(2, 6) + '-' + Math.random().toString(36).slice(2, 6);
+    $('#invite-done-h').textContent = name + ' 님에게 건넬 초대장입니다.';
+    $('#invite-done-lead').textContent = '이 주소는 ' + name + ' 님만 열 수 있습니다. 열고 이름을 적으면 당신의 행성에서 선이 그어집니다.';
+    $('#inv-addr').textContent = 'https://(사이트 주소)/i/' + code;
+    invForm.hidden = true; invDone.hidden = false; $('#invite-done-h').focus();
+  });
+  $('#inv-copy').addEventListener('click', function () {
+    var t = $('#inv-addr').textContent, b = this;
+    function done() { b.textContent = '복사했습니다'; setTimeout(function () { b.textContent = '주소 복사'; }, 2200); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { note('주소를 복사하지 못했습니다. 길게 눌러 직접 복사해 주십시오.'); });
+    else note('주소를 복사하지 못했습니다. 길게 눌러 직접 복사해 주십시오.');
+  });
+  $('#inv-back').addEventListener('click', function () { closeInvite(); note('당신의 행성 곁에 빈자리가 생겼습니다. 초대장이 열리면 선이 그어집니다.', 6500); });
+
+  /* ── 범례와 관계 그림 ─────────────────────────────── */
+  function buildRels() {
+    var lg = $('#legend-rels'), dr = $('#door-rels');
+    Al.REL_ORDER.forEach(function (key, i) {
+      var r = Al.RELS[key], li = el('li'), c = document.createElement('canvas');
+      li.appendChild(c); li.appendChild(el('b', null, r.label)); li.appendChild(el('span', null, r.look)); lg.appendChild(li);
+      P.thumb(c, key, { size: 26 });
+
+      var li2 = el('li', key === Al.DEMO.rel ? 'is-you' : null), c2 = document.createElement('canvas');
+      li2.appendChild(c2); li2.appendChild(document.createTextNode(r.label)); dr.appendChild(li2);
+      P.thumb(c2, key, { size: 32 });
+
+      var lab = el('label'), inp = document.createElement('input'), c3 = document.createElement('canvas');
+      inp.type = 'radio'; inp.name = 'rel'; inp.value = key;
+      lab.appendChild(inp); lab.appendChild(c3); lab.appendChild(el('b', null, r.label)); invRels.appendChild(lab);
+      P.thumb(c3, key, { size: 44, variant: i % P.VARIANTS });
+      inp.addEventListener('change', function () { $('#inv-rel-err').hidden = true; syncGhost(); });
+    });
+    relLook = el('p', 'rel-look'); relLook.setAttribute('aria-live', 'polite'); invRels.parentNode.appendChild(relLook);
+    P.thumb($('#key-ring'), 'teacher', { size: 34, ring: true });
+    P.starThumb($('#key-star'), 28);
+    var lt = $('#legend-toggle'), legend = $('#legend');
+    lt.addEventListener('click', function () { var open = legend.classList.toggle('is-open'); lt.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+  }
+
+  /* 글쇠로 행성을 고르는 사람을 위한 목록 */
+  function buildList() {
+    var ul = $('#sky-list'); ul.textContent = '';
+    U.nodes().forEach(function (n) {
+      var li = el('li'), b = el('button', null, n.name + ', ' + relLine(n) + (n.id === 'author' ? '' : ', ' + readLine(n.progress))); b.type = 'button';
+      b.addEventListener('focus', function () { U.centerOn(n.id, { dur: 500 }); U.select(n.id); });
+      b.addEventListener('click', function () { U.select(n.id); });
+      li.appendChild(b); ul.appendChild(li);
+    });
+  }
+
+  /* ── 처음 도착했을 때 ─────────────────────────────── */
+  function arrive(name, instant) {
+    var spec = { id: 'me', name: name, parent: Al.DEMO.inviter, rel: Al.DEMO.rel, progress: 0, isMe: true };
+    if (instant) {
+      door.hidden = true; body.classList.remove('is-door');
+      U.connect(spec, { instant: true }); U.home(0); U.setLocked(false); buildList();
+      setProgress(parseFloat(store.get('al-read')) || 0, true); $('#demo-read').value = pct(myProgress); $('#demo-read-out').textContent = pct(myProgress) + '%';
+      return;
+    }
+    door.classList.add('is-leaving'); body.classList.remove('is-door'); body.classList.add('is-arriving');
+    setTimeout(function () {
+      door.hidden = true;
+      U.connect(spec).then(function () {
+        body.classList.remove('is-arriving'); U.setLocked(false); buildList(); updateActs();
+        store.set('al-in', '1'); store.set('al-name', name);
+        note(U.node(Al.DEMO.inviter).name + ' 님과 이어졌습니다. 이제 책을 펼 수 있습니다.', 6500);
+        bookBtn.focus({ preventScroll: true });
+      });
+    }, 620);
+  }
+  function showDoor() {
+    var inviter = U.node(Al.DEMO.inviter), rel = Al.RELS[Al.DEMO.rel].label;
+    $('#door-from').textContent = inviter.name;
+    $('#door-rel').textContent = rel + ira(rel);
+    $('#door-name').value = Al.DEMO.name;
+    $('#door-hint').textContent = inviter.name + ' 님이 적은 이름입니다. 고쳐도 되고, 실명이 아니어도 됩니다. 이름은 이어진 모든 사람에게 보입니다.';
+    P.thumb($('#door-planet'), Al.DEMO.rel, { size: narrow() ? 88 : 104, variant: 2, bright: 0.72, ang: -2.2 });
+    U.setLocked(true); U.home(0);
+    $('#door-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var name = $('#door-name').value.trim(), err = $('#door-err');
+      if (!name) { err.textContent = '이 우주에서 불릴 이름을 한 글자 이상 적어 주십시오.'; err.hidden = false; $('#door-name').focus(); return; }
+      err.hidden = true; arrive(name, false);
+    });
+    $('#door-name').addEventListener('input', function () { $('#door-err').hidden = true; });
+  }
+
+  /* ── 시연용 조작 ──────────────────────────────────── */
+  var read = $('#demo-read'), readOut = $('#demo-read-out');
+  read.addEventListener('input', function () { readOut.textContent = read.value + '%'; setProgress(read.value / 100); });
+  $('#demo-replay').addEventListener('click', function () { store.clear(); location.reload(); });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (!sheet.hidden) closeInvite(); else if (!card.hidden) closeCard();
+  });
+  window.addEventListener('resize', function () { if (!sheet.hidden) { var o = sheetOffset(); U.setOffset(o[0], o[1], 0); } });
+
+  /* ── 시작 ─────────────────────────────────────────── */
+  U.init($('#sky'));
+  buildRels();
+  if (!narrow()) $('#demo').open = true;
+  if (store.get('al-in') === '1' && !/[?&]door\b/.test(location.search)) arrive(store.get('al-name') || Al.DEMO.name, true);
+  else showDoor();
+})();
