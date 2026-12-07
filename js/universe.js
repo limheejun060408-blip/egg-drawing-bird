@@ -333,7 +333,7 @@
   }
   function label(text, x, y, size, alpha, weight) {
     if (alpha <= 0.02) return;
-    ctx.font = (weight || 400) + ' ' + size + 'px "MaruBuri", "Nanum Myeongjo", serif';
+    ctx.font = (weight || 400) + ' ' + size + 'px "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(20,19,15,' + (0.82 * alpha).toFixed(3) + ')'; ctx.strokeText(text, x, y);
     ctx.fillStyle = 'rgba(' + CREAM + ',' + alpha.toFixed(3) + ')'; ctx.fillText(text, x, y);
@@ -370,7 +370,7 @@
       else if (items[i].k === 3) drawInviteLine(n, me);
       else drawInvite(n, star);
     }
-    if (star.vis) label(star.name, star.px, star.py + EGG_H * star.ps + 7, 14, 1, 600);
+    if (star.vis) label(star.name, star.px, star.py + EGG_H * star.ps + 7, 14, 1, 650);
   }
   function drawEdge(n, t) {
     var p = byId[n.parent], cnt = screenPath(n.path, p, n); if (cnt < 2) return;
@@ -410,7 +410,7 @@
     var strong = n.id === meId || n.id === selectedId || n.id === hoverId;
     var a = strong ? 1 : clamp((s - 0.62) / 0.3, 0, 1) * (0.62 + 0.38 * n.progress) * f;
     var below = n.id === meId ? n.r * EGG * 1.12 : n.r + (n.review ? n.r * 0.5 : 0);
-    label(n.name, x, y + below * s + 7, n.id === meId ? 14 : 12.5, a, strong ? 600 : 400);
+    label(n.name, x, y + below * s + 7, n.id === meId ? 14 : 12.5, a, strong ? 650 : 500);
   }
   /* 아직 열리지 않은 초대와, 쓰는 중인 초대 */
   function drawInviteLine(n, me) {
@@ -425,8 +425,8 @@
     if (!n.plain) { ctx.globalAlpha = n === ghost ? 0.5 : 0.34; P.paint(ctx, n.rel, n.variant, x, y, 13 * s, Math.atan2(star.py - y, star.px - x), 0.5); ctx.globalAlpha = 1; }
     ctx.setLineDash([2.5, 4]); ctx.strokeStyle = 'rgba(' + CREAM + ',' + (n.id === selectedId ? 0.95 : 0.6) + ')'; ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.arc(x, y, 16.5 * s, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
-    label(n.name ? n.name : '건넬 사람', x, y + 17 * s + 7, 12.5, 0.85, 400);
-    if (n !== ghost) label('아직 열지 않음', x, y + 17 * s + 24, 11, 0.6, 400);
+    label(n.name ? n.name : '건넬 사람', x, y + 17 * s + 7, 12.5, 0.85, 500);
+    if (n !== ghost) label('아직 열지 않음', x, y + 17 * s + 24, 11, 0.6, 500);
   }
 
   function frame(now) {
@@ -554,8 +554,14 @@
     if (solid) { cam.pitch = PITCH0; cam.zf = 1; }
     Al.REL_ORDER.forEach(function (t) { for (var v = 0; v < P.VARIANTS; v++) P.get(t, v); });
     running = true; requestAnimationFrame(frame);
-    if (document.fonts && document.fonts.load) document.fonts.load('14px "MaruBuri"');
+    loadNameFont();
   };
+  /* 지도 위 이름 글자. 글꼴은 쓰인 글자만큼 나눠 받으므로, 이름이 바뀌면 그 글자들을 미리 받아 둔다 */
+  function loadNameFont() {
+    if (!document.fonts || !document.fonts.load) return;
+    var text = nodes.concat(pending).map(function (n) { return n.name || ''; }).join('') + '건넬 사람아직 열지 않음';
+    document.fonts.load('500 13px "Pretendard"', text); document.fonts.load('650 14px "Pretendard"', text);
+  }
   U.node = function (id) { return byId[id] || pending.filter(function (p) { return p.id === id; })[0] || null; };
   U.me = function () { return byId[meId] || null; };
   U.nodes = function () { return nodes; };
@@ -605,6 +611,7 @@
     var n = makeNode(spec); n.x = spot.x; n.y = spot.y; n.z = spot.z != null ? spot.z : parent.z + zOff(n.seed, n.depth) * 0.6;
     buildEdge(n);
     if (spec.isMe) meId = n.id;
+    loadNameFont();
     pending.forEach(function (q) { q.path = null; });
     if (o.instant) { n.egg = spec.isMe ? 1 : 0; return Promise.resolve(n); }
     n.appear = 0; n.draw = 0; n.egg = 0;
@@ -632,7 +639,7 @@
     var me = byId[meId]; if (!me) return;
     if (!g) { ghost = null; return; }
     if (!ghost) { ghost = { id: '_ghost', seed: 777, variant: 0, path: null }; var s = findSpot(me, 0); ghost.x = s.x; ghost.y = s.y; ghost.z = s.z; }
-    ghost.name = g.name; ghost.rel = g.rel || 'friend'; ghost.plain = !g.rel;
+    ghost.name = g.name; ghost.rel = g.rel || 'friend'; ghost.plain = !g.rel; loadNameFont();
   };
   /* 이미 우주에 있는 행성을 '나'로 삼는다(다시 들어온 사람) */
   U.setMe = function (id) {
@@ -642,7 +649,7 @@
   U.addPending = function (g) {
     var me = byId[meId], spot = ghost ? { x: ghost.x, y: ghost.y, z: ghost.z } : findSpot(me, 0);
     var p = { id: g.id || 'inv' + (pending.length + 1) + '_' + Date.now().toString(36), name: g.name, rel: g.rel, parent: meId, x: spot.x, y: spot.y, z: spot.z, r: 16, seed: 500 + pending.length * 13, variant: 0, path: null, isPending: true };
-    ghost = null; pending.push(p); return p;
+    ghost = null; pending.push(p); loadNameFont(); return p;
   };
   U.removePending = function (id) { pending = pending.filter(function (p) { return p.id !== id; }); if (selectedId === id) U.select(null); };
   U.acceptPending = function (id) {

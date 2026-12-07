@@ -12,7 +12,7 @@ create table if not exists al.members (
   key         text not null unique default replace(gen_random_uuid()::text, '-', ''),
   name        text not null check (char_length(name) between 1 and 12),
   parent_id   uuid references al.members(id) on delete cascade,
-  rel         text check (rel in ('family', 'friend', 'teacher', 'student', 'colleague')),
+  rel         text check (rel in ('family', 'friend', 'teacher', 'student')),
   is_author   boolean not null default false,
   progress    real not null default 0 check (progress between 0 and 1),
   joined_at   timestamptz,               -- null이면 아직 열리지 않은 초대
@@ -173,7 +173,7 @@ begin
   select * into me from al.members where key = p_key and joined_at is not null and not hidden;
   if not found then raise exception 'invalid_key'; end if;
   if not me.is_author and me.progress < 0.5 then raise exception 'not_yet'; end if;
-  if p_rel is null or p_rel not in ('family', 'friend', 'teacher', 'student', 'colleague') then raise exception 'bad_rel'; end if;
+  if p_rel is null or p_rel not in ('family', 'friend', 'teacher', 'student') then raise exception 'bad_rel'; end if;
   if char_length(v_name) not between 1 and 12 then raise exception 'bad_name'; end if;
   select count(*) into v_pending from al.members where parent_id = me.id and joined_at is null;
   if v_pending >= (case when me.is_author then 200 else 10 end) then raise exception 'too_many'; end if;

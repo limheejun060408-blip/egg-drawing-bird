@@ -1,5 +1,5 @@
 /* 알을 그리는 새 · 행성 그리기
-   관계 다섯 가지를 다섯 종의 행성 표면으로 굽는다. 빛깔만이 아니라 무늬로도 구분되게 한다. */
+   관계 네 가지를 네 종의 행성 표면으로 굽는다. 빛깔만이 아니라 무늬로도 구분되게 한다. */
 (function () {
   'use strict';
   var Al = window.Al;
@@ -9,12 +9,12 @@
   P.VARIANTS = 3;         // 같은 관계라도 행성마다 조금씩 다르게
 
   /* 그림이 구워지기 전 잠깐 쓰는 단색 */
-  P.FLAT = { family: '#a8532f', friend: '#2b5d94', teacher: '#c99a55', student: '#9bd6cc', colleague: '#8f8c84' };
+  P.FLAT = { family: '#a8532f', friend: '#2b5d94', teacher: '#c99a55', student: '#9bd6cc' };
   /* 행성 둘레의 빛무리 색 */
-  var HALO = { family: [236, 140, 98], friend: [126, 178, 250], teacher: [255, 214, 142], student: [166, 240, 226], colleague: [224, 220, 206] };
+  var HALO = { family: [236, 140, 98], friend: [126, 178, 250], teacher: [255, 214, 142], student: [166, 240, 226] };
   var ATM = {
     family: [[238, 176, 146], 0.2], friend: [[150, 196, 255], 0.5], teacher: [[255, 232, 184], 0.18],
-    student: [[214, 252, 244], 0.42], colleague: [[0, 0, 0], 0]
+    student: [[214, 252, 244], 0.42]
   };
 
   /* ── 잡음 ─────────────────────────────────────────── */
@@ -58,7 +58,7 @@
   function to(o, c, t) { o[0] += (c[0] - o[0]) * t; o[1] += (c[1] - o[1]) * t; o[2] += (c[2] - o[2]) * t; }
   function mul(o, k) { o[0] *= k; o[1] *= k; o[2] *= k; }
 
-  /* ── 다섯 종의 표면 ───────────────────────────────── */
+  /* ── 네 종의 표면 ───────────────────────────────── */
   var SHADERS = {
     /* 가족: 붉은 바위. 어두운 현무암 얼룩과 흰 극관 */
     family: function (noise, rnd) {
@@ -132,30 +132,6 @@
         to(o, POLE, sm(0.5, 0.95, Math.abs(y)) * 0.55);
         var s = f(x * 2 + o1, y * 15, z * 2, 3);
         to(o, WISP, sm(0.62, 0.8, s) * 0.5);
-      };
-    },
-    /* 동료: 잿빛 바위와 분화구 */
-    colleague: function (noise, rnd) {
-      var f = fbmOf(noise), o1 = rnd() * 40, cr = [], i;
-      for (i = 0; i < 40; i++) {
-        var u = rnd() * 2 - 1, a = rnd() * 6.283, s = Math.sqrt(1 - u * u);
-        cr.push([Math.cos(a) * s, u, Math.sin(a) * s, 0.045 + Math.pow(rnd(), 2.4) * 0.19, rnd() < 0.22]);
-      }
-      var MARE = [84, 82, 78];
-      return function (x, y, z, o) {
-        var g = 150 + (f(x * 3 + o1, y * 3, z * 3, 5) - 0.5) * 70;
-        o[0] = g; o[1] = g * 0.985; o[2] = g * 0.945;
-        to(o, MARE, sm(0.55, 0.67, f(x * 1.2 + o1, y * 1.2 + 3, z * 1.2, 4)) * 0.85);
-        var k = 1, j, c, dx, dy, dz, d2, r, t;
-        for (j = 0; j < cr.length; j++) {
-          c = cr[j]; r = c[3]; dx = x - c[0]; dy = y - c[1]; dz = z - c[2]; d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 < r * r * 1.4) {
-            t = Math.sqrt(d2) / r;
-            if (t < 0.84) k *= (c[4] ? 1.1 : 0.8) + 0.08 * t;
-            else k *= 1 + 0.26 * Math.max(0, 1 - Math.abs(t - 0.97) / 0.16);
-          }
-        }
-        mul(o, k);
       };
     }
   };

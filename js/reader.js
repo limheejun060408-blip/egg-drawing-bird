@@ -403,7 +403,7 @@
   function fontsReady() {
     if (!document.fonts || !document.fonts.load) return Promise.resolve();
     var t = new Promise(function (ok) { setTimeout(ok, 2500); });
-    return Promise.race([Promise.all([document.fonts.load('400 17px MaruBuri'), document.fonts.load('600 17px MaruBuri')]), t]).catch(function () { /* 기본 글꼴로 */ });
+    return Promise.race([Promise.all([document.fonts.load('400 17px Hahmlet'), document.fonts.load('600 17px Hahmlet')]), t]).catch(function () { /* 기본 글꼴로 */ });
   }
   function layoutFlow() {
     var W = stage.clientWidth, H = stage.clientHeight;
