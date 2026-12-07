@@ -365,6 +365,18 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 [data-mode="single"] .r-right::before { display: none; }
 .r-right.is-blank::before, .r-left.is-blank::before { display: none; }
 
+/* 넓은 화면: 다시 흘린 본문을 책 두 쪽 위에 */
+[data-mode="book"] .r-paper { right: auto; bottom: auto; margin: 0; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+[data-mode="book"] .r-page { background: var(--r-paper); transition: background-color .5s var(--ease); }
+[data-mode="book"] .r-page[data-tone="navy"] { background: var(--r-navy); }
+[data-mode="book"] .r-page[data-tone="cream"] { background: var(--r-cream); }
+[data-mode="book"] .r-right::before { left: 0; background: linear-gradient(to right, rgba(20, 19, 15, .13), rgba(20, 19, 15, 0)); }
+[data-mode="book"] .r-paper.is-one .r-right::before { display: none; }
+.r-win { position: absolute; z-index: 1; overflow: hidden; }
+.r-gap { height: var(--col-h); break-after: column; }
+[data-mode="book"] .r-page[data-tone="bare"] { background: transparent; box-shadow: none; }
+[data-mode="book"] .r-page[data-tone="bare"]::before { display: none; }
+
 /* 다시 흘린 본문(폰) */
 .reader[data-mode="flow"] { background: var(--r-paper); color: var(--r-text); transition: background-color .5s var(--ease); }
 .reader[data-mode="flow"][data-tone="navy"] { background: var(--r-navy); }

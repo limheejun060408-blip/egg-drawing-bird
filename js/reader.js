@@ -1,6 +1,7 @@
 /* 알을 그리는 새 · 책 화면
    폰: 원고를 화면에 맞게 다시 흘려 한 쪽씩 넘긴다.
-   넓은 화면: 인쇄본을 그대로 두 쪽 펼침으로 본다(세로로 긴 화면은 한 쪽씩).
+   넓은 화면: 같은 원고를 책 두 쪽 펼침 모양으로 흘린다(세로로 긴 화면은 한 쪽씩).
+     인쇄본 PDF를 그대로 보여 주는 길(PRINT)도 남겨 두었다. 지금 PDF는 양쪽 정렬 탓에 띄어쓰기가 벌어진 줄이 많아 꺼 둔다.
    읽던 자리와 읽은 분량은 모두 인쇄본 쪽 번호(0부터)로 센다. 그래서 폰에서 읽다가 노트북에서 열어도 같은 자리가 펼쳐진다. */
 (function () {
   'use strict';
@@ -25,7 +26,8 @@
   var F = -1;             // 여기까지(인쇄본 쪽) 차례로 읽었다
   var progress = 0;       // (F + 1) / N
   var place = 0;          // 지금 펼친 자리(인쇄본 쪽)
-  var mode = null;        // 'flow' | 'spread' | 'single'
+  var mode = null;        // 'flow'(폰) | 'book'(넓은 화면, 다시 흘림) | 'spread' | 'single'(인쇄본)
+  var PRINT = false;      // 넓은 화면에서 인쇄본 PDF를 그대로 보여 줄지
   var cur = 0;            // flow: 화면 쪽 번호, 그 밖: 펼침(또는 쪽) 번호
   var printOk = true, lastFocus = null, loading = null, opening = false;
 
@@ -208,22 +210,24 @@
   /* ── 보는 방식 ─────────────────────────────────────── */
   function pickMode() {
     var w = window.innerWidth, h = window.innerHeight;
-    if (!printOk || Math.min(w, h) < 560) return 'flow';
+    if (Math.min(w, h) < 560) return 'flow';
+    if (!PRINT || !printOk) return 'book';
     return w / h >= 1.12 ? 'spread' : 'single';
   }
   function setMode(m) {
     mode = m; root.dataset.mode = m;
     stage.textContent = ''; srText.textContent = '';
-    if (m === 'flow') return enterFlow();
+    if (m === 'flow' || m === 'book') return enterFlow();
     if (!pdfDoc) showWait('인쇄본을 펴고 있습니다.');
     return ensurePdf().then(enterPrint, function () {
-      printOk = false; mode = 'flow'; root.dataset.mode = 'flow';
+      printOk = false; mode = 'book'; root.dataset.mode = 'book';
       return enterFlow();
     }).then(hideWait);
   }
-  function next() { if (mode === 'flow') goFlow(cur + 1); else showUnit(cur + 1); }
-  function prev() { if (mode === 'flow') goFlow(cur - 1); else showUnit(cur - 1); }
-  function jumpTo(pg) { if (mode === 'flow') goFlow(flowPageOf(pg), true); else showUnit(unitOf(pg), 'jump'); }
+  function flowy() { return mode === 'flow' || mode === 'book'; }
+  function next() { if (flowy()) goFlow(cur + 1); else showUnit(cur + 1); }
+  function prev() { if (flowy()) goFlow(cur - 1); else showUnit(cur - 1); }
+  function jumpTo(pg) { if (flowy()) goFlow(flowPageOf(pg), true); else showUnit(unitOf(pg), 'jump'); }
 
   /* ── 인쇄본 ───────────────────────────────────────── */
   var pdfjsP = null, pdfDoc = null, PAGE_AR = 436.56 / 612, sheet = null, slotL = null, slotR = null, pageW = 0, canv = {}, queue = Promise.resolve();
@@ -360,7 +364,8 @@
   }
 
   /* ── 다시 흘린 본문 ───────────────────────────────── */
-  var cols = null, flowEls = [], blockLen = [], bFirst = [], bLast = [], pFirst = [], pLast = [], fPages = 0, fW = 0, imgUrls = {};
+  var cols = null, flowEls = [], blockLen = [], bFirst = [], bLast = [], cFirst = [], pFirst = [], pLast = [], fPages = 0, fW = 0, fN = 1, imgUrls = {};
+  var paper = null, paperL = null, paperR = null, win = null;   // win: 글이 보이는 창(밖으로 다음 쪽이 비치지 않게)   // 넓은 화면: 글 뒤에 깔리는 책 두 쪽
   function clean(h) { return String(h || '').replace(/<(?!\/?(b|i)>|br>)[^>]*>/g, ''); }
   function prepBlocks() {
     blockLen = book.blocks.map(function (b) { return b.h && typeof b.h === 'string' ? b.h.replace(/<[^>]+>/g, '').length : 0; });
@@ -390,10 +395,18 @@
   }
   function enterFlow() {
     if (!cols) {
-      cols = el('div', 'r-cols');
+      cols = el('div', 'r-cols'); win = el('div', 'r-win'); win.appendChild(cols);
       flowEls = book.blocks.map(function (b, k) { var e = blockEl(b); e.dataset.k = k; cols.appendChild(e); return e; });
     }
-    stage.appendChild(cols);
+    if (mode === 'book') {
+      if (!paper) {
+        paper = el('div', 'r-sheet r-paper'); paper.setAttribute('aria-hidden', 'true');
+        paperL = el('div', 'r-page r-left'); paperR = el('div', 'r-page r-right');
+        paper.appendChild(paperL); paper.appendChild(paperR);
+      }
+      stage.appendChild(paper);
+    }
+    stage.appendChild(win);
     return fontsReady().then(function () {
       layoutFlow();
       cur = -1;
@@ -405,22 +418,55 @@
     var t = new Promise(function (ok) { setTimeout(ok, 2500); });
     return Promise.race([Promise.all([document.fonts.load('400 17px Hahmlet'), document.fonts.load('600 17px Hahmlet')]), t]).catch(function () { /* 기본 글꼴로 */ });
   }
+  /* 글을 여러 단으로 흘린다. 한 단이 한 쪽이고, 한 화면에 fN쪽(폰 1, 넓은 화면 2)이 보인다 */
   function layoutFlow() {
-    var W = stage.clientWidth, H = stage.clientHeight;
-    var m = W >= 480 ? 34 : 24, top = 54, bottom = 50, colH = Math.max(200, H - top - bottom);
-    fW = W;
-    cols.style.left = m + 'px'; cols.style.top = top + 'px';
-    cols.style.width = (W - 2 * m) + 'px'; cols.style.height = colH + 'px';
-    cols.style.columnWidth = (W - 2 * m) + 'px'; cols.style.columnGap = (2 * m) + 'px';
+    var W = stage.clientWidth, H = stage.clientHeight, n = 1, colW, colH, G, left, top, P, fs = '';
+    if (mode === 'book') {
+      n = W / H >= 1.12 ? 2 : 1;
+      var padX = n === 2 ? 72 : 56, padY = 20;
+      var pw = Math.floor(Math.min((H - 2 * padY) * 0.7, (W - 2 * padX) / n)), ph = Math.round(pw / 0.7);
+      var mx = Math.round(pw * 0.095), mt = Math.round(pw * 0.11), mb = Math.round(pw * 0.13);
+      var sx = Math.round((W - n * pw) / 2), sy = Math.round((H - ph) / 2);
+      paper.style.width = n * pw + 'px'; paper.style.height = ph + 'px';
+      paper.classList.toggle('is-one', n === 1); paperL.hidden = n === 1;
+      colW = pw - 2 * mx; G = 2 * mx; P = pw; left = sx + mx; top = sy + mt; colH = ph - mt - mb;
+      fs = Math.max(15, Math.min(19, colW / 27)).toFixed(1) + 'px';   // 한 줄에 스물일고여덟 자
+    } else {
+      var m = W >= 480 ? 34 : 24;
+      colW = W - 2 * m; G = 2 * m; P = W; left = m; top = 54; colH = Math.max(200, H - top - 50);
+    }
+    fN = n; fW = n * P;
+    cols.style.fontSize = fs;
+    var tw = n * colW + (n - 1) * G;
+    if (mode === 'book') {   /* 창을 글자리에 딱 맞춘다 */
+      win.style.cssText = 'left:' + left + 'px;top:' + top + 'px;width:' + tw + 'px;height:' + colH + 'px';
+      left = 0; top = 0;
+    } else win.style.cssText = 'left:0;top:0;right:0;bottom:0';
+    cols.style.left = left + 'px'; cols.style.top = top + 'px';
+    cols.style.width = tw + 'px'; cols.style.height = colH + 'px';
+    cols.style.columnWidth = colW + 'px'; cols.style.columnGap = G + 'px';
     cols.style.setProperty('--col-h', colH + 'px');
     cols.style.transition = 'none'; cols.style.transform = 'none';
-    var base = cols.getBoundingClientRect().left, maxP = 0;
-    bFirst = []; bLast = [];
-    flowEls.forEach(function (e, k) {
-      var r = e.getBoundingClientRect();
-      var a = Math.max(0, Math.floor((r.left - base + 2) / W)), b = Math.max(a, Math.floor((r.right - base - 2) / W));
-      bFirst[k] = a; bLast[k] = b; if (b > maxP) maxP = b;
-    });
+    Array.prototype.slice.call(cols.querySelectorAll('.r-gap')).forEach(function (g) { g.remove(); });
+    var maxP = 0;
+    function measure() {
+      var base = cols.getBoundingClientRect().left; maxP = 0;
+      bFirst = []; bLast = []; cFirst = [];
+      flowEls.forEach(function (e, k) {
+        var r = e.getBoundingClientRect();
+        var c0 = Math.max(0, Math.floor((r.left - base + 2) / P)), c1 = Math.max(c0, Math.floor((r.right - base - 2) / P));
+        var a = Math.floor(c0 / n), b = Math.floor(c1 / n);
+        cFirst[k] = c0; bFirst[k] = a; bLast[k] = b; if (b > maxP) maxP = b;
+      });
+    }
+    measure();
+    if (n === 2) {   /* 두 쪽 펼침: 앞표지는 오른쪽에 홀로, 뒤표지는 왼쪽에 홀로(닫힌 책처럼) */
+      book.blocks.forEach(function (b, k) {   // 하나 끼울 때마다 뒤가 한 단씩 밀리므로 다시 잰다
+        if ((b.t === 'cover' && cFirst[k] % 2 === 0) || (b.t === 'back' && cFirst[k] % 2 === 1)) {
+          cols.insertBefore(el('div', 'r-gap'), flowEls[k]); measure();
+        }
+      });
+    }
     fPages = maxP + 1;
     pFirst = []; pLast = [];
     for (var k = 0; k < flowEls.length; k++) {
@@ -447,8 +493,16 @@
     var chars = 0; for (var k = k0; k <= k1; k++) chars += blockLen[k];
     setPlace(B[k0].pg);
     viewed(Math.min(a, B[k0].pg), B[k1].pg, Math.min(chars, 900));
-    var tone = ''; for (var j = k0; j <= k1; j++) { if (B[j].t === 'part') tone = 'navy'; else if (B[j].t === 'jang') tone = 'cream'; }
-    root.dataset.tone = tone;
+    var tone = '', tones = ['', '']; for (var j = k0; j <= k1; j++) {
+      var tj = B[j].t === 'part' ? 'navy' : B[j].t === 'jang' ? 'cream' : (B[j].t === 'cover' || B[j].t === 'back') && mode === 'book' ? 'bare' : '';
+      if (!tj) continue;
+      if (tj === 'bare') { tones = ['bare', 'bare']; break; }
+      tone = tj; tones[fN === 2 ? clamp(cFirst[j] - p * 2, 0, 1) : 1] = tj;
+    }
+    if (mode === 'book') {   /* 넓은 화면은 화면 전체가 아니라 그 쪽 종이만 물든다. 표지는 종이 없이 책 한 권으로 */
+      root.dataset.tone = '';
+      paperL.dataset.tone = tones[0]; paperR.dataset.tone = tones[1];
+    } else root.dataset.tone = tone;
     drawFoot(); drawWhere(B[k0].pg); loadImgs(p);
     btnPrev.disabled = p === 0; btnNext.disabled = p === fPages - 1;
     flowEls.forEach(function (e, k) { var on = k >= k0 && k <= k1; if (on) e.removeAttribute('aria-hidden'); else e.setAttribute('aria-hidden', 'true'); });
@@ -499,7 +553,7 @@
   /* ── 아래 줄과 위 머리 ────────────────────────────── */
   function drawFoot() {
     var label;
-    if (mode === 'flow') label = (cur + 1) + ' / ' + fPages;
+    if (flowy()) label = (cur + 1) + ' / ' + fPages;
     else {
       var pgs = pagesOf(cur).filter(function (x) { return x != null; });
       label = pgs[0] === FRONT ? '앞표지' : pgs[0] === BACK ? '뒤표지' : pgs.map(function (p) { return p + 1; }).join('–') + '쪽 / ' + N;
@@ -512,7 +566,7 @@
   function drawWhere(pg) { var t = tocAt(pg, 1); where.textContent = t ? t.x : '알을 그리는 새'; }
   /* 화면 읽기 프로그램을 위해: 인쇄본 쪽은 그림이라, 그 쪽의 글을 따로 둔다 */
   function speak(a, b, cover) {
-    if (mode === 'flow') return;
+    if (flowy()) return;
     srText.textContent = '';
     if (cover != null) { srText.appendChild(el('p', null, cover === FRONT ? '앞표지. 「알을 그리는 새」, 임희준 지음.' : '뒤표지.')); return; }
     book.blocks.forEach(function (x) {
@@ -556,8 +610,8 @@
       var r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / W;
       if (mode === 'flow') {
         if (x < 0.3) prev(); else if (x > 0.7) next(); else root.classList.toggle('is-chrome');
-      } else if (sheet) {
-        var s = sheet.getBoundingClientRect();
+      } else if (mode === 'book' ? paper : sheet) {
+        var s = (mode === 'book' ? paper : sheet).getBoundingClientRect();
         if (e.clientX < s.left + s.width / 2) prev(); else next();
       }
     });
@@ -595,7 +649,7 @@
     if (!R.isOpen || !book || !wait.hidden) return;
     var m = pickMode();
     if (m !== mode) { setMode(m); return; }
-    if (mode === 'flow') { layoutFlow(); cur = -1; goFlow(flowPageOf(place), true); }
+    if (flowy()) { layoutFlow(); cur = -1; goFlow(flowPageOf(place), true); }
     else { sizePrint(); showUnit(unitOf(place), 'redraw'); }
   }
 })();
