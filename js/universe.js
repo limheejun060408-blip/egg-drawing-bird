@@ -89,6 +89,22 @@
     for (i = 0; i < 72; i++) if (!eggRho[i]) eggRho[i] = eggRho[(i + 71) % 72] || 1.1;
   })();
 
+  /* ── 깨진 알: 책을 끝까지 읽으면 내 알에 금이 가고 위쪽 껍데기가 들린다 ── */
+  var shellLo = [], shellHi = [], crackPts = [];
+  (function () {
+    var CY = -0.12, v = (CY + 0.06) / 1.15, th1 = Math.asin(v), th2 = Math.PI - th1, M = 56, T = 6, i, th, f, k;
+    function pt(th) { var wob = 1 + n1(41, th * 1.3) * 0.022; return [Math.cos(th) * (1 + 0.13 * Math.sin(th)) * wob, (Math.sin(th) * 1.15 - 0.06) * wob]; }
+    var Rp = pt(th1), Lp = pt(th2);
+    for (i = 0; i <= T * 2; i++) {   /* 오른쪽에서 왼쪽으로 지그재그 금 */
+      f = i / (T * 2); k = i === 0 || i === T * 2 ? 0 : (i % 2 ? -0.1 : 0.055) * (0.8 + 0.4 * hash(i * 3.1));
+      crackPts.push(Rp[0] + (Lp[0] - Rp[0]) * f, Rp[1] + (Lp[1] - Rp[1]) * f + k);
+    }
+    for (i = 0; i <= M; i++) { th = th1 + (th2 - th1) * i / M; shellLo.push.apply(shellLo, pt(th)); }        /* 아래 껍데기: 오른쪽 → 바닥 → 왼쪽 */
+    for (i = crackPts.length - 2; i >= 0; i -= 2) shellLo.push(crackPts[i], crackPts[i + 1]);                    /* 금을 따라 다시 오른쪽으로 */
+    for (i = 0; i <= M; i++) { th = th2 + (th1 + 6.2832 - th2) * i / M; shellHi.push.apply(shellHi, pt(th)); }  /* 위 껍데기: 왼쪽 → 꼭대기 → 오른쪽 */
+    for (i = 0; i < crackPts.length; i += 2) shellHi.push(crackPts[i], crackPts[i + 1]);
+  })();
+
   /* 선이 행성에 닿기 전에 멈추는 거리(화면 화소). 표지의 알처럼 선은 끝까지 닫히지 않는다 */
   function standoff(n, ang) {
     var s = n.ps;
@@ -308,10 +324,10 @@
     }
   }
   function drawStar(n, t) {
-    var fl = RM ? 1 : 1 + 0.035 * Math.sin(t * 1.3) + 0.02 * Math.sin(t * 3.7 + 1), g, x = n.px, y = n.py, s = n.ps, R = STAR_R * s;
+    var fl = (RM ? 1 : 1 + 0.035 * Math.sin(t * 1.3) + 0.02 * Math.sin(t * 3.7 + 1)) * (1 + starFlash * 0.45), g, x = n.px, y = n.py, s = n.ps, R = STAR_R * s;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     g = ctx.createRadialGradient(x, y, 0, x, y, 190 * fl * s);
-    g.addColorStop(0, 'rgba(255,186,110,0.21)'); g.addColorStop(0.3, 'rgba(255,160,90,0.06)'); g.addColorStop(1, 'rgba(255,150,80,0)');
+    g.addColorStop(0, 'rgba(255,186,110,' + (0.21 + starFlash * 0.3).toFixed(3) + ')'); g.addColorStop(0.3, 'rgba(255,160,90,0.06)'); g.addColorStop(1, 'rgba(255,150,80,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 190 * fl * s, 0, 6.2832); ctx.fill();
     g = ctx.createRadialGradient(x, y, R * 0.5, x, y, R * 2.5 * fl);
     g.addColorStop(0, 'rgba(255,220,160,0.6)'); g.addColorStop(0.42, 'rgba(255,186,110,0.19)'); g.addColorStop(1, 'rgba(255,170,90,0)');
@@ -319,7 +335,37 @@
     ctx.restore();
     P.egg(ctx, x, y, EGG_H * s);
   }
+  function shellStroke(pts, upto, cx, cy, R, rot, lift, alpha, w, close) {
+    var c = Math.cos(rot), sn = Math.sin(rot), i, x, y;
+    function trace(dx, dy) {
+      ctx.beginPath();
+      for (i = 0; i <= upto; i++) {
+        x = pts[i * 2] * R; y = pts[i * 2 + 1] * R;
+        ctx[i ? 'lineTo' : 'moveTo'](cx + x * c - y * sn + lift[0] + dx, cy + x * sn + y * c + lift[1] + dy);
+      }
+      if (close) ctx.closePath();
+    }
+    if (close) { trace(0, 0); ctx.fillStyle = 'rgba(223,230,242,' + (0.055 * alpha).toFixed(3) + ')'; ctx.fill(); }
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    trace(0, 0); ctx.strokeStyle = 'rgba(' + CREAM + ',' + (0.9 * alpha).toFixed(3) + ')'; ctx.lineWidth = 1.5 * w; ctx.stroke();
+    trace(0.5, 0.4); ctx.strokeStyle = 'rgba(' + CREAM + ',' + (0.35 * alpha).toFixed(3) + ')'; ctx.lineWidth = 0.9 * w; ctx.stroke();
+  }
+  function drawShell(n) {
+    var R = n.r * EGG * n.ps, w = Math.pow(n.ps, 0.5), h = n.hatched ? 1 : n.hatch, c = clamp(h / 0.5, 0, 1), l = clamp((h - 0.5) / 0.5, 0, 1);
+    var shake = c > 0 && c < 1 && !RM ? Math.sin(performance.now() * 0.06) * 1.3 * Math.sin(Math.PI * c) : 0, cx = n.px + shake, cy = n.py;
+    if (l <= 0) {   /* 아직 붙어 있는 알 위로 금이 번진다 */
+      shellStroke(eggPts, eggPts.length / 2 - 1, cx, cy, R, 0, [0, 0], 1, w, false);
+      shellStroke(crackPts, Math.max(1, Math.round((crackPts.length / 2 - 1) * c)), cx, cy, R, 0, [0, 0], 1, w * 0.9, false);
+      return;
+    }
+    shellStroke(shellLo, shellLo.length / 2 - 1, cx, cy, R, 0, [0, 0], 1, w, true);
+    if (l < 1) {   /* 위 껍데기가 들려 기울며 사라진다 */
+      var e = easeOut(l);
+      shellStroke(shellHi, shellHi.length / 2 - 1, cx, cy, R, 0.55 * e, [R * 0.32 * e, -R * 0.95 * e], 1 - l, w, true);
+    }
+  }
   function drawEgg(n) {
+    if (n.hatched || n.hatch > 0) { drawShell(n); return; }
     var R = n.r * EGG * n.ps, cx = n.px, cy = n.py, cnt = eggPts.length / 2, upto = Math.floor((cnt - 1) * n.egg), i, w = Math.pow(n.ps, 0.5);
     if (upto < 1) return;
     function trace(dx, dy) {
@@ -380,7 +426,8 @@
       below = n.id === meId ? n.r * EGG * 1.12 : n.r + (n.review ? n.r * 0.5 : 0);
       n.lsz = n.id === meId ? 14 : 12.5; n.lwt = strong ? 650 : 500; n.ly = n.py + below * s + 7;
       w = textW(n.name, n.lsz, n.lwt);
-      labs.push({ n: n, pr: n.id === meId ? 0 : n.id === selectedId ? 1 : n.id === hoverId ? 2 : 4, d: n.pd * (n.lv > 0.5 ? 0.97 : 1), w: w, h: n.lsz * 1.3 });
+      if (branch) { if (branchNode(n) < 0) n.lb *= 1 - 0.66 * branch.k; }
+      labs.push({ n: n, pr: n.id === meId ? 0 : n.id === selectedId ? 1 : n.id === hoverId ? 2 : branch && branchNode(n) >= 0 ? 3 : 4, d: n.pd * (n.lv > 0.5 ? 0.97 : 1), w: w, h: n.lsz * 1.3 });
     }
     for (i = 0; i < gs.length; i++) {
       n = gs[i]; if (!me || !n.vis) { n.lv = 0; continue; }
@@ -392,10 +439,10 @@
     for (i = 0; i < labs.length; i++) {
       L = labs[i]; n = L.n;
       x0 = n.px - L.w / 2 - PAD; x1 = n.px + L.w / 2 + PAD; y0 = n.ly - PAD; y1 = n.ly + L.h + PAD;
-      ok = L.pr < 4 || (n.lb > 0.05 && !clash(x0, y0, x1, y1, n.pd));
+      ok = L.pr < 3 || (n.lb > 0.05 && !clash(x0, y0, x1, y1, n.pd));
       if (ok && n.lb >= 0.12) taken.push(x0, y0, x1, y1);
       n.lv = n.lv == null || dt > 200 ? (ok ? 1 : 0) : n.lv + ((ok ? 1 : 0) - n.lv) * Math.min(1, dt / (ok ? 220 : 140));
-      if (L.pr < 4) n.lv = Math.max(n.lv, ok ? 1 : 0);
+      if (L.pr < 3) n.lv = Math.max(n.lv, ok ? 1 : 0);
     }
   }
 
@@ -440,12 +487,23 @@
       } else label(n.name, n.px, n.ly, n.lsz, (n.lb || 0) * (n.lv || 0), n.lwt);
     }
     if (star.vis) label(star.name, star.px, star.py + EGG_H * star.ps + 7, 14, 1, 650);
+    if (bird) drawBird(t);   /* 날아가는 새는 이름보다도 위 */
   }
   function drawEdge(n, t) {
     var p = byId[n.parent], cnt = screenPath(n.path, p, n); if (cnt < 2) return;
     var s = (n.ps + p.ps) / 2, f = fog(Math.max(n.pd, p.pd)), a = 0.2 + 0.42 * n.progress, q;
     if (n.id === selectedId || n.parent === selectedId || n.id === meId || n.parent === meId) a = Math.max(a, 0.62);
-    pencil(TB, cnt, n.draw, a * f, 1.25 * Math.pow(s, 0.45));
+    var bu = branchEdge(n);
+    if (bu === -1) a *= 1 - 0.68 * branch.k;
+    else if (bu != null) a += (0.92 - a) * branch.k;
+    pencil(TB, cnt, n.draw, a * f, 1.25 * Math.pow(s, 0.45) * (bu != null && bu >= 0 ? 1 + 0.5 * branch.k : 1));
+    if (bu != null && bu > 0 && bu < 1) {   /* 건넨 사람에게서 받은 사람에게로 빛이 건너간다 */
+      var bq = pointOn(TB, cnt, bu), bw = Math.pow(s, 0.5);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,214,160,' + (0.22 * branch.k).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(bq[0], bq[1], 9 * bw, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = 'rgba(255,244,222,' + (0.95 * branch.k).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(bq[0], bq[1], 2.4 * bw, 0, 6.2832); ctx.fill();
+      ctx.restore();
+    }
     if (n.draw < 1) {   /* 선을 긋는 끝: 부리의 산호색 한 점 */
       q = pointOn(TB, cnt, n.draw);
       ctx.fillStyle = '#f08a73'; ctx.beginPath(); ctx.arc(q[0], q[1], 3.2 * Math.pow(s, 0.4), 0, 6.2832); ctx.fill();
@@ -461,11 +519,18 @@
     }
   }
   function drawPlanet(n, star) {
+    var bl = branchNode(n), ga0 = ctx.globalAlpha;
+    if (bl < 0) ctx.globalAlpha = ga0 * (1 - 0.66 * branch.k);
+    drawPlanetBody(n, star, bl > 0 ? bl : 0);
+    ctx.globalAlpha = ga0;
+  }
+  function drawPlanetBody(n, star, lit) {
     var s = n.ps, x = n.px, y = n.py, r = n.r * n.appear * s, f = fog(n.pd);
     /* 알이 있는 쪽에서 빛이 온다. 알이 행성 뒤에 있으면 가장자리만, 앞에 있으면 거의 온 얼굴이 밝다 */
     var lx = star.qx - n.qx, ly = star.qy - n.qy, lzd = star.pd - n.pd, ll = Math.sqrt(lx * lx + ly * ly + lzd * lzd) || 1;
-    var ang = Math.atan2(ly, lx), lz = clamp(0.28 - 0.72 * lzd / ll, -0.75, 0.94), br = Math.min(1, P.brightOf(n.progress) + n.flash * 0.6);
-    P.halo(ctx, n.rel, x, y, r * (2.5 + 1.3 * n.progress), f * Math.min(1, 0.05 + 0.5 * n.progress * n.progress + n.flash * 0.7));
+    var fl = Math.min(1, n.flash + lit);
+    var ang = Math.atan2(ly, lx), lz = clamp(0.28 - 0.72 * lzd / ll, -0.75, 0.94), br = Math.min(1, P.brightOf(n.progress) + fl * 0.6);
+    P.halo(ctx, n.rel, x, y, r * (2.5 + 1.3 * n.progress + lit * 1.2), f * Math.min(1, 0.05 + 0.5 * n.progress * n.progress + fl * 0.7));
     if (n.review) P.ring(ctx, x, y, r, false, br);
     P.paint(ctx, n.rel, n.variant, x, y, r, ang, br, lz);
     if (n.review) P.ring(ctx, x, y, r, true, br);
@@ -475,6 +540,42 @@
     }
     if (n.id === meId) drawEgg(n);
   }
+  /* ── 알에서 나온 새 ────────────────────────────────
+     손그림 갈매기 한 마리. 날갯짓을 하며 내 알에서 가운데 알까지 활처럼 날아간다. 부리 자리에 산호색 한 점 */
+  var bird = null, starFlash = 0;
+  function birdAt(u) {
+    var a = bird.a, b = bird.b, c = bird.c, v = 1 - u;
+    return [v * v * a.x + 2 * v * u * c.x + u * u * b.x, v * v * a.y + 2 * v * u * c.y + u * u * b.y, v * v * a.z + 2 * v * u * c.z + u * u * b.z];
+  }
+  function drawBird(t) {
+    var u = bird.u, p, i, al = Math.min(1, u * 6) * (u > 0.86 ? (1 - u) / 0.14 : 1);
+    if (al <= 0.01) return;
+    /* 지나온 길: 옅은 점선 */
+    ctx.setLineDash([2, 5]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(' + CREAM + ',' + (0.32 * al).toFixed(3) + ')'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (i = 0; i <= 14; i++) { p = birdAt(Math.max(0, u - 0.22 + 0.22 * i / 14)); proj(p[0], p[1], p[2]); ctx[i ? 'lineTo' : 'moveTo'](PX, PY); }
+    ctx.stroke(); ctx.setLineDash([]);
+    p = birdAt(u); if (!proj(p[0], p[1], p[2])) return;
+    var x = PX, y = PY, sz = Math.max(11, 21 * PS) * (0.6 + 0.4 * Math.min(1, u * 4)), fl = Math.sin(t * 11), w = Math.max(1.5, 1.9 * Math.pow(PS, 0.5));
+    var tip = -fl * 0.42 * sz, ctl = -(0.42 + 0.28 * fl) * sz;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(' + CREAM + ',' + (0.95 * al).toFixed(3) + ')'; ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(x - sz, y + tip); ctx.quadraticCurveTo(x - sz * 0.45, y + ctl, x, y); ctx.quadraticCurveTo(x + sz * 0.45, y + ctl, x + sz, y + tip); ctx.stroke();
+    ctx.strokeStyle = 'rgba(' + CREAM + ',' + (0.35 * al).toFixed(3) + ')'; ctx.lineWidth = w * 0.6;
+    ctx.beginPath(); ctx.moveTo(x - sz + 0.6, y + tip + 0.5); ctx.quadraticCurveTo(x - sz * 0.45 + 0.5, y + ctl + 0.6, x + 0.5, y + 0.5); ctx.quadraticCurveTo(x + sz * 0.45 + 0.5, y + ctl + 0.6, x + sz + 0.5, y + tip + 0.5); ctx.stroke();
+    ctx.fillStyle = 'rgba(240,138,115,' + al.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y + 1.2, Math.max(1.6, 2.2 * Math.pow(PS, 0.4)), 0, 6.2832); ctx.fill();
+  }
+
+  /* ── 한 사람에게서 뻗은 가지를 차례로 비춘다 ─────────── */
+  var branch = null, BSTEP = 700;
+  function branchNode(n) { if (!branch) return 0; var d = branch.dep[n.id]; if (d == null) return -1; var e = (performance.now() - branch.t0 - d * branch.step) / 900; return e < 0 || e > 1 ? 0 : Math.sin(Math.PI * e) * branch.k; }
+  /* 선 n(건넨 사람 → n)이 가지 안이면 빛이 건너간 정도(0~1), 가지 밖이면 -1, 비추는 중이 아니면 null */
+  function branchEdge(n) {
+    if (!branch) return null; var d = branch.dep[n.id];
+    if (d == null || n.id === branch.root) return -1;
+    return clamp((performance.now() - branch.t0 - (d - 1) * branch.step) / branch.step, 0, 1);
+  }
+
   /* 아직 열리지 않은 초대와, 쓰는 중인 초대 */
   function drawInviteLine(n, me) {
     if (!n.path) n.path = handPath(me, n, n.seed);
@@ -718,5 +819,79 @@
     var p = pending.filter(function (q) { return q.id === id; })[0]; if (!p) return Promise.resolve();
     pending = pending.filter(function (q) { return q.id !== id; }); if (selectedId === id) U.select(null);
     return U.connect({ id: 'r_' + p.id, name: p.name, parent: meId, rel: p.rel, progress: 0 }, { at: { x: p.x, y: p.y, z: p.z } });
+  };
+
+  /* id에게서 이어진 모든 사람(id 자신은 빼고) */
+  U.descendants = function (id) {
+    var out = [], n = byId[id];
+    (function walk(m) { m.children.forEach(function (c) { out.push(c.id); walk(c); }); })(n || { children: [] });
+    return out;
+  };
+
+  /* 책을 끝까지 읽었다: 내 알이 깨지고, 새가 나와 가운데 알로 날아간다 */
+  U.setHatched = function () { var n = byId[meId]; if (n && n.id !== 'author') { n.hatched = true; n.hatch = 1; } };
+  U.hatch = function () {
+    var n = byId[meId], star = byId.author;
+    if (!n || n.id === 'author' || n.hatched) return Promise.resolve(false);
+    if (RM) { n.hatched = true; n.hatch = 1; return Promise.resolve(true); }
+    var wasLocked = locked; locked = true; spin = null; n.hatch = 0;
+    if (solid) viewTo(faceYaw(star, n), PITCH0 * 0.7, 1, 1100);
+    return camTo(n.x, n.y, n.z, clamp(homeK() * 1.5, 1.4, 2.6), 1100)
+      .then(function () { return tween(1500, function (t) { n.hatch = t * 0.5; }, easeInOut); })
+      .then(function () { return tween(900, function (t) { n.hatch = 0.5 + t * 0.5; }); })
+      .then(function () {
+        n.hatched = true;
+        var dx = star.x - n.x, dy = star.y - n.y, L = Math.hypot(dx, dy) || 1;
+        bird = { u: 0, a: { x: n.x, y: n.y, z: n.z || 0 }, b: { x: star.x, y: star.y, z: star.z || 0 },
+          c: { x: (n.x + star.x) / 2 - dy / L * L * 0.28, y: (n.y + star.y) / 2 + dx / L * L * 0.28, z: ((n.z || 0) + (star.z || 0)) / 2 + 90 } };
+        var far = dist3(n, star) + 120;
+        camTo((n.x + star.x) / 2, (n.y + star.y) / 2, ((n.z || 0) + (star.z || 0)) / 2, clamp((Math.min(W, H) * 0.44) / far, K_MIN, 1.6), 2000);
+        return tween(Math.max(3000, Math.min(5200, far * 9)), function (t) { bird.u = t; }, function (t) { return t * t * (3 - 2 * t); });
+      })
+      .then(function () {
+        bird = null; starFlash = 1;
+        tween(1800, function (t) { starFlash = 1 - t; });
+        return new Promise(function (res) { setTimeout(res, 900); });
+      })
+      .then(function () { locked = wasLocked; return U.home(1600); })
+      .then(function () { return true; });
+  };
+
+  /* 가지 비추기. 이어진 사람 수를 돌려준다 */
+  U.showBranch = function (id) {
+    var root = byId[id]; if (!root) return Promise.resolve(0);
+    var dep = {}, max = 0, cnt = 0, far = 140;
+    (function walk(m, d) { dep[m.id] = d; if (d > max) max = d; m.children.forEach(function (c) { cnt++; far = Math.max(far, dist3(c, root) + 60); walk(c, d + 1); }); })(root, 0);
+    if (!cnt) return Promise.resolve(0);
+    var step = Math.min(BSTEP, 3600 / max), mine = { root: id, dep: dep, k: 0, step: step, t0: performance.now() + (RM ? 0 : 1000) };
+    branch = mine; spin = null;
+    camTo(root.x, root.y, root.z || 0, clamp((Math.min(W, H) * 0.44) / far, K_MIN, 1.4), RM ? 0 : 1000);
+    tween(500, function (t) { if (branch === mine) mine.k = t; });
+    return new Promise(function (res) { setTimeout(res, RM ? 2600 : 1000 + max * step + 900 + 2600); })
+      .then(function () { return tween(900, function (t) { if (branch === mine) mine.k = 1 - t; }); })
+      .then(function () { if (branch === mine) branch = null; return cnt; });
+  };
+  U.isShowingBranch = function () { return !!branch; };
+
+  /* 내가 없는 사이 이어진 사람들: 먼저 숨겨 두고, 들어온 뒤 한 사람씩 선을 그어 보여 준다 */
+  U.hideFresh = function (ids) { ids.forEach(function (id) { var n = byId[id]; if (n) { n.appear = 0; n.draw = 0; } }); };
+  U.replayJoin = function (ids) {
+    var list = ids.map(function (id) { return byId[id]; }).filter(Boolean).sort(function (a, b) { return a.depth - b.depth; });
+    var shown = list.slice(0, 4), rest = list.slice(4), wasLocked = locked;
+    rest.forEach(function (n) { n.draw = 1; tween(900, function (t) { n.appear = t; }); });
+    if (!shown.length) return Promise.resolve();
+    locked = true; spin = null;
+    var chain = Promise.resolve();
+    shown.forEach(function (n) {
+      chain = chain.then(function () {
+        var parent = byId[n.parent];
+        if (RM) { n.draw = 1; n.appear = 1; return null; }
+        if (solid) viewTo(faceYaw(parent, n), PITCH0 * 0.6, 1, 900);
+        return camTo((parent.x + n.x) / 2, (parent.y + n.y) / 2, ((parent.z || 0) + (n.z || 0)) / 2, clamp((Math.min(W, H) * 0.42) / dist3(parent, n), 1, 1.9), 900)
+          .then(function () { return tween(1500, function (t) { n.draw = t; }, easeInOut); })
+          .then(function () { n.draw = 1; n.flash = 1; tween(1600, function (t) { n.flash = 1 - t; }); return tween(700, function (t) { n.appear = t; }); });
+      });
+    });
+    return chain.then(function () { locked = wasLocked; if (solid) viewTo(cam.yaw, PITCH0, 1, 1200); return U.home(1300); });
   };
 })();

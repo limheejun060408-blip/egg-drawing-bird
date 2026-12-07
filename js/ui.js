@@ -10,7 +10,13 @@
   function ira(word) { var c = word.charCodeAt(word.length - 1); return (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0) ? '이라' : '라'; }
 
   var body = document.body, card = $('#card'), sheet = $('#invite'), door = $('#door'), closed = $('#closed'), notes = $('#notes');
-  var cardId = null, reviewOpen = false, myProgress = 0, myPlace = 0, rulesShown = false;
+  var cardId = null, reviewOpen = false, myProgress = 0, myPlace = 0, rulesShown = false, pendingHatch = false;
+  /* 이 기기에 남겨 두는 작은 기억. 시연에서는 창을 닫으면 사라지게 */
+  function mem(k, v) {
+    try { var st = S.demo ? sessionStorage : localStorage; if (v === undefined) return st.getItem(k); if (v === null) st.removeItem(k); else st.setItem(k, v); }
+    catch (e) { return null; }
+    return null;
+  }
   var world = null, myId = 'me', amAuthor = false;
 
   /* ── 알림 쪽지 ────────────────────────────────────── */
@@ -73,6 +79,7 @@
 
     if (n.id === 'author') {
       card.appendChild(el('p', 'facts', '이 책이 처음 건네진 자리입니다. 지금 ' + (U.nodes().length - 1) + '명이 이어져 있습니다.'));
+      var aa = el('div', 'card-acts'); branchButton(n, aa); if (aa.firstChild) card.appendChild(aa);
       return;
     }
     if (n.isPending) {
@@ -84,7 +91,7 @@
         acc.addEventListener('click', function () {
           var id = n.id, name = n.name; card.hidden = true; cardId = null;
           body.classList.add('is-arriving');
-          U.acceptPending(id).then(function () { body.classList.remove('is-arriving'); buildList(); return U.home(1100); }).then(function () { note(name + ' 님과 이어졌습니다.'); });
+          U.acceptPending(id).then(function () { body.classList.remove('is-arriving'); buildList(); seenNow(); return U.home(1100); }).then(function () { note(name + ' 님과 이어졌습니다.'); });
         });
         pa.appendChild(acc);
       }
@@ -118,8 +125,22 @@
       if (reviewOpen) { card.appendChild(reviewForm(n)); return; }
       var acts = el('div', 'card-acts'), w = el('button', 'btn btn-ink', n.review ? '감상 고치기' : '감상 남기기'); w.type = 'button';
       w.addEventListener('click', function () { reviewOpen = true; renderCard(n); var t = card.querySelector('textarea'); if (t) t.focus(); });
-      acts.appendChild(w); card.appendChild(acts);
+      acts.appendChild(w); branchButton(n, acts); card.appendChild(acts);
+    } else {
+      var oa = el('div', 'card-acts'); branchButton(n, oa); if (oa.firstChild) card.appendChild(oa);
     }
+  }
+  /* 이 사람에게서 뻗어 나간 가지를 차례로 비춘다. 이어진 사람이 있을 때만 */
+  function branchButton(n, box) {
+    var me = U.me(), isMe = me && n.id === me.id, cnt = U.descendants(n.id).length;
+    if (!cnt) return;
+    var b = el('button', 'btn btn-ink', isMe ? '나에게서 이어진 은하 보기' : n.id === 'author' ? '알에서 이어진 은하 보기' : '이 행성에서 이어진 길 보기'); b.type = 'button';
+    b.addEventListener('click', function () {
+      closeCard();
+      note((isMe ? '당신에게서' : n.id === 'author' ? '이 알에서' : n.name + ' 님에게서') + ' 모두 ' + cnt + '명이 이어졌습니다.', 7000);
+      U.showBranch(n.id);
+    });
+    box.appendChild(b);
   }
   function reviewForm(n) {
     var f = el('form', 'review-form'); f.noValidate = true;
@@ -188,7 +209,7 @@
       place: myPlace, progress: myProgress,
       onProgress: function (v) { setProgress(v, false, true); },
       onSave: function (place, v) { myPlace = place; S.savePlace(place, v).catch(function () { /* 다음 쪽에서 다시 남긴다 */ }); },
-      onClose: function () { updateActs(); }
+      onClose: function () { updateActs(); if (pendingHatch) { pendingHatch = false; setTimeout(playHatch, 700); } }
     });
   });
   inviteBtn.addEventListener('click', function () {
@@ -215,8 +236,8 @@
     var before = myProgress; myProgress = v; U.setProgress(myId, v); updateActs();
     if (quiet) return;
     if (!fromReader) S.setProgress(v);
-    if (before < Al.INVITE_AT && v >= Al.INVITE_AT && v < 1) note('1부를 다 읽었습니다. 이제 이 책을 한 사람에게 건넬 수 있습니다. 당신이 건넨 사람은 당신의 행성에서 이어집니다.', 7000);
-    if (before < 1 && v >= 1) showRules();
+    if (before < Al.INVITE_AT && v >= Al.INVITE_AT) showRules();
+    if (before < 1 && v >= 1) { if (Al.reader.isOpen) pendingHatch = true; else playHatch(); }
     if (cardId === myId && !reviewOpen) renderCard(U.me());
   }
 
@@ -325,10 +346,57 @@
     });
   }
 
+  /* ── 끝까지 읽은 순간: 알이 깨지고 새가 날아간다 ───── */
+  function playHatch() {
+    if (amAuthor || !U.me()) return Promise.resolve();
+    closeCard(); if (!sheet.hidden) closeInvite(true);
+    Array.prototype.slice.call(notes.querySelectorAll('.note')).forEach(dismiss);
+    mem('al-hatched', '1');
+    body.classList.add('is-arriving');
+    return U.hatch().then(function () {
+      body.classList.remove('is-arriving');
+      note('끝까지 읽었습니다. 알을 깨고 나온 새가, 이 책이 시작된 알로 날아갔습니다.', 8000);
+    });
+  }
+
+  /* ── 지난번 이후 나에게서 이어진 사람들 ─────────────── */
+  function seenNow() { mem('al-seen', JSON.stringify(U.descendants(myId))); }
+  function freshOnes() {
+    var all = U.descendants(myId), raw = mem('al-seen'), seen = null;
+    try { seen = raw ? JSON.parse(raw) : null; } catch (e) { seen = null; }
+    mem('al-seen', JSON.stringify(all));
+    if (!seen) return [];   /* 처음 기억하는 날에는 보여 줄 '그사이'가 없다 */
+    return all.filter(function (id) { return seen.indexOf(id) < 0; });
+  }
+  function playNews(ids) {
+    var names = ids.map(function (id) { return U.node(id); }).filter(Boolean).sort(function (a, b) { return a.depth - b.depth; }).map(function (n) { return n.name; });
+    if (!names.length) return Promise.resolve();
+    body.classList.add('is-arriving');
+    return U.replayJoin(ids).then(function () {
+      body.classList.remove('is-arriving'); buildList();
+      var who = names[0] + ' 님' + (names.length > 1 ? ' 외 ' + (names.length - 1) + '명이' : '이');
+      note('지난번 이후 ' + who + (amAuthor ? ' 새로 이어졌습니다.' : ' 당신에게서 이어졌습니다.'), 7500);
+    });
+  }
+  /* 다시 들어온 뒤 차례로: 그사이 소식 → (처음 끝까지 읽었다면) 알이 깨짐 → 홈 화면 안내 */
+  function afterEnter() {
+    var fresh = freshOnes(), finished = !amAuthor && myProgress >= 1, hatchNow = finished && !mem('al-hatched');
+    if (finished && !hatchNow) U.setHatched();
+    if (fresh.length) U.hideFresh(fresh);
+    if (!fresh.length && !hatchNow) { setTimeout(pinHint, 9000); return; }
+    setTimeout(function () {
+      var chain = Promise.resolve();
+      if (fresh.length) chain = chain.then(function () { return playNews(fresh); });
+      if (hatchNow) chain = chain.then(function () { return new Promise(function (r) { setTimeout(r, fresh.length ? 2600 : 0); }); }).then(playHatch);
+      chain.then(function () { setTimeout(pinHint, 9000); });
+    }, 1200);
+  }
+
   /* ── 들어오는 길 ──────────────────────────────────── */
   function settle() {
     body.classList.remove('is-door', 'is-arriving'); U.setLocked(false); buildList(); updateActs();
-    $('#demo').hidden = !S.demo;
+    $('#demo').hidden = !S.demo; body.classList.toggle('is-demo', S.demo);
+    pinBtn.hidden = !canPin();
     if (S.demo && !narrow()) $('#demo').open = true;
   }
   /* 이미 이어진 사람이 다시 왔다 */
@@ -343,6 +411,7 @@
     } catch (e) { /* 저장소가 막혀 있으면 알리지 않는다 */ }
     myPlace = world.me.place || 0;
     $('#demo-read').value = pct(myProgress); $('#demo-read-out').textContent = pct(myProgress) + '%';
+    afterEnter();
   }
   /* 초대장을 열고 이름을 적었다 */
   function arrive(name) {
@@ -353,6 +422,8 @@
       U.connect(spec).then(function () {
         settle(); setProgress(0, true);
         note(world.inviter.name + ' 님과 이어졌습니다. 이제 책을 펼 수 있습니다.', 6500);
+        mem('al-seen', '[]');
+        setTimeout(pinHint, 7600);
         bookBtn.focus({ preventScroll: true });
       });
     }, 620);
@@ -385,17 +456,93 @@
     var b = $('#closed-body');
     if (kind === 'invalid') b.textContent = '이 초대 주소로는 들어올 수 없습니다. 주소가 끝까지 복사되었는지, 거두어진 초대는 아닌지 건넨 사람에게 물어봐 주십시오.';
     else if (kind === 'offline') b.textContent = '지금은 이 우주에 닿지 못했습니다. 잠시 뒤 같은 주소를 다시 열어 주십시오.';
+    else if (standalone) {
+      $('#closed-h').textContent = '처음 한 번만, 받은 초대 주소를 붙여 넣어 주십시오.';
+      b.textContent = '홈 화면의 아이콘은 브라우저와 따로 기억합니다. 한 번 붙여 넣으면 그다음부터는 아이콘으로 바로 들어옵니다.';
+    }
+    $('#closed-form').hidden = kind === 'offline';
     $('#closed-h').focus();
   }
+
+  /* ── 홈 화면에 두기 ───────────────────────────────── */
+  var UA = navigator.userAgent || '';
+  var inKakao = /KAKAOTALK/i.test(UA), inOtherApp = !inKakao && /Instagram|FBAN|FBAV|Line\/|NAVER\(inapp|DaumApps|everytimeApp|; wv\)/i.test(UA);
+  var isIOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), isAndroid = /Android/i.test(UA);
+  var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var installEvt = null, pin = $('#pin'), pinBtn = $('#pin-home');
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
+  window.addEventListener('appinstalled', function () { installEvt = null; closePin(); note('홈 화면에 두었습니다. 이제 아이콘으로 바로 들어옵니다.'); });
+  function canPin() { return !standalone && (isIOS || isAndroid || inKakao || inOtherApp || /[?&]pin\b/.test(location.search)); }
+  function copyText(t, b, label) {
+    function done() { b.textContent = '복사했습니다'; setTimeout(function () { b.textContent = label; }, 2200); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { note('주소를 복사하지 못했습니다. 주소창을 길게 눌러 직접 복사해 주십시오.'); });
+    else note('주소를 복사하지 못했습니다. 주소창을 길게 눌러 직접 복사해 주십시오.');
+  }
+  function steps(list) { var ol = el('ol'); list.forEach(function (t) { ol.appendChild(el('li', null, t)); }); return ol; }
+  function actBtn(cls, text, fn) { var b = el('button', 'btn ' + cls, text); b.type = 'button'; b.addEventListener('click', function () { fn(b); }); return b; }
+  function openPin() {
+    closeCard(); if (!sheet.hidden) closeInvite(true);
+    var box = $('#pin-steps'), acts = $('#pin-acts'), link = location.href;
+    box.textContent = ''; acts.textContent = '';
+    if (inKakao) {
+      box.appendChild(el('p', null, '카카오톡 안에서 연 화면은 홈 화면에 둘 수 없습니다. 먼저 휴대폰의 브라우저로 열어 주십시오.'));
+      box.appendChild(el('p', 'fine', '브라우저가 열리면 오른쪽 위 ‘홈 화면에 두기’를 한 번 더 눌러 주십시오.'));
+      acts.appendChild(actBtn('btn-main', '브라우저로 열기', function () { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(link); }));
+    } else if (inOtherApp) {
+      box.appendChild(el('p', null, '이 앱 안에서 연 화면은 홈 화면에 둘 수 없습니다. 화면 위나 아래의 메뉴에서 ‘다른 브라우저로 열기’를 눌러 주십시오.'));
+      acts.appendChild(actBtn('btn-ink', '내 주소 복사', function (b) { copyText(link, b, '내 주소 복사'); }));
+    } else if (isIOS) {
+      box.appendChild(steps(['아래쪽(아이패드는 위쪽)의 공유 단추를 누릅니다. 네모에서 화살표가 위로 나오는 모양입니다.', '목록을 내려 ‘홈 화면에 추가’를 고릅니다.', '오른쪽 위의 ‘추가’를 누릅니다.']));
+      box.appendChild(el('p', 'fine', '아이폰은 아이콘으로 처음 열 때 초대 주소를 한 번 더 물을 수 있습니다. 그때 붙여 넣을 수 있게 내 주소를 복사해 두십시오.'));
+      acts.appendChild(actBtn('btn-ink', '내 주소 복사', function (b) { copyText(link, b, '내 주소 복사'); }));
+    } else if (installEvt) {
+      box.appendChild(el('p', null, '아래 단추를 누르고 ‘설치’를 고르면 홈 화면에 알 아이콘이 생깁니다.'));
+      acts.appendChild(actBtn('btn-main', '홈 화면에 추가', function () {
+        var ev = installEvt; installEvt = null;
+        ev.prompt(); ev.userChoice.then(function (c) { if (c && c.outcome !== 'accepted') installEvt = ev; });
+      }));
+    } else if (isAndroid) {
+      box.appendChild(steps(['오른쪽 위의 ⋮ 메뉴를 누릅니다.', '‘홈 화면에 추가’ 또는 ‘앱 설치’를 고릅니다.', '‘추가’나 ‘설치’를 누릅니다.']));
+    } else {
+      box.appendChild(el('p', null, '휴대폰에서 초대 주소를 열면 홈 화면에 둘 수 있습니다. 컴퓨터에서는 이 화면을 즐겨찾기에 넣어 두십시오.'));
+    }
+    pin.hidden = false; $('#pin-h').focus();
+  }
+  function closePin() { if (pin.hidden) return; pin.hidden = true; pinBtn.focus({ preventScroll: true }); }
+  pinBtn.addEventListener('click', openPin);
+  $('#pin-x').addEventListener('click', closePin);
+  /* 자주 올 사람에게 한 번만 알린다 */
+  function pinHint() {
+    if (!canPin() || mem('al-pin-hint') || !sheet.hidden || !card.hidden || Al.reader.isOpen || body.classList.contains('is-arriving')) return;
+    mem('al-pin-hint', '1');
+    note('자주 오시려면 오른쪽 위 ‘홈 화면에 두기’를 눌러 두십시오. 카카오톡에서 초대 주소를 다시 찾지 않아도 됩니다.', 8500);
+  }
+  /* 주소를 잃었거나, 홈 화면 아이콘으로 처음 열었을 때: 초대 주소를 붙여 넣는다 */
+  $('#closed-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('#closed-addr').value, m = /k=([0-9a-f]{32})/i.exec(v), er = $('#closed-err');
+    if (!m) { er.textContent = '초대 주소를 끝까지 붙여 넣어 주십시오. 주소 끝에 #k= 로 시작하는 부분이 있어야 합니다.'; er.hidden = false; $('#closed-addr').focus(); return; }
+    er.hidden = true; location.hash = 'k=' + m[1].toLowerCase();
+  });
+  $('#closed-addr').addEventListener('input', function () { $('#closed-err').hidden = true; });
 
   /* ── 시연용 조작 ──────────────────────────────────── */
   var read = $('#demo-read'), readOut = $('#demo-read-out');
   read.addEventListener('input', function () { readOut.textContent = read.value + '%'; setProgress(read.value / 100); });
   $('#demo-replay').addEventListener('click', function () { S.reset(); location.reload(); });
+  $('#demo-news').addEventListener('click', function () {
+    var me = U.me(); if (!me) return;
+    var a = U.connect({ id: 'news_' + Date.now().toString(36), name: '지우', parent: me.id, rel: 'friend', progress: 0.12 }, { instant: true });
+    a.then(function (n) {
+      return U.connect({ id: 'news2_' + Date.now().toString(36), name: '새벽', parent: n.id, rel: 'family', progress: 0 }, { instant: true }).then(function (m) {
+        var ids = [n.id, m.id]; U.hideFresh(ids); closeCard(); seenNow(); return playNews(ids);
+      });
+    });
+  });
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || Al.reader.isOpen) return;
-    if (!sheet.hidden) closeInvite(); else if (!card.hidden) closeCard();
+    if (!pin.hidden) closePin(); else if (!sheet.hidden) closeInvite(); else if (!card.hidden) closeCard();
   });
   window.addEventListener('resize', function () { if (!sheet.hidden) { var o = sheetOffset(); U.setOffset(o[0], o[1], 0); } });
   window.addEventListener('hashchange', function () { if (/[#&]k=/.test(location.hash)) location.reload(); });

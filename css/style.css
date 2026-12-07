@@ -245,6 +245,24 @@ svg { display: block; }
 .note.rules .card-acts { margin-top: 18px; }
 
 /* ── 시연용 조작: 사이트의 일부가 아님을 점선으로 구분한다 ── */
+/* ── 홈 화면에 두기 ── */
+.pin-home { position: fixed; z-index: 10; right: var(--edge); top: calc(var(--edge) - 6px + var(--safe-t)); display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 14px 5px 10px; border-radius: 999px; border: 1px solid rgba(243, 236, 214, .38); background: rgba(20, 19, 15, .78); color: var(--cream); font-size: 13px; line-height: 1.3; transition: opacity .9s var(--ease), border-color .2s; }
+.pin-home:hover { border-color: var(--cream); }
+.pin-home svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.is-demo .pin-home { top: calc(var(--edge) + 34px + var(--safe-t)); }
+.is-door .pin-home, .is-arriving .pin-home, .is-reading .pin-home, .is-inviting .pin-home { opacity: 0; pointer-events: none; }
+.pin-steps { margin-top: 18px; font-size: 15px; line-height: 1.7; }
+.pin-steps ol { display: grid; gap: 10px; counter-reset: pin; list-style: none; padding: 0; margin: 0; }
+.pin-steps li { position: relative; padding-left: 34px; counter-increment: pin; }
+.pin-steps li::before { content: counter(pin); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid var(--on-paper-2); border-radius: 50%; font-size: 12.5px; font-weight: 600; line-height: 1; }
+.pin-steps p + p { margin-top: 10px; }
+.pin-steps .fine { margin-top: 14px; }
+.pin-acts { display: grid; gap: 10px; margin-top: 20px; }
+.pin-acts .btn { width: 100%; margin-top: 0; }
+.closed-form { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--paper-rule); }
+.closed-form .line-input { font-family: var(--f-text); font-size: 15px; letter-spacing: 0; margin-top: 6px; }
+.closed-form .btn { margin-top: 18px; width: 100%; }
+
 .demo { right: var(--edge); top: calc(var(--edge) - 6px + var(--safe-t)); width: 232px; font-size: 13px; line-height: 1.5; color: var(--cream-2); }
 .demo summary { list-style: none; margin-left: auto; width: max-content; padding: 6px 14px; border: 1px dashed rgba(243, 236, 214, .4); border-radius: 999px; cursor: pointer; color: var(--cream-2); transition: color .2s, border-color .2s; }
 .demo summary::-webkit-details-marker { display: none; }

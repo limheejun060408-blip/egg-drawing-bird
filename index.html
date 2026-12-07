@@ -19,9 +19,15 @@
 <meta property="og:locale" content="ko_KR">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="알을 그리는 새">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="fonts/pretendard/pretendard.css">
 <link rel="stylesheet" href="fonts/hahmlet/hahmlet.css">
-<link rel="stylesheet" href="css/style.css?v=20261208b">
+<link rel="stylesheet" href="css/style.css?v=20261208c">
 </head>
 <body class="is-door">
 
@@ -70,7 +76,22 @@
   </button>
 </div>
 
+<button class="pin-home" id="pin-home" type="button" hidden aria-haspopup="dialog" aria-controls="pin">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="3.5" width="11" height="17" rx="2.5" /><path d="M12 8.5v6M9 11.5h6" /></svg>홈 화면에 두기
+</button>
+
 <section class="slip card" id="card" hidden aria-live="polite"></section>
+
+<section class="slip sheet pin-sheet" id="pin" hidden role="dialog" aria-labelledby="pin-h">
+  <button class="x" type="button" id="pin-x" aria-label="홈 화면에 두기 닫기">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11" /></svg>
+  </button>
+  <h2 id="pin-h" tabindex="-1">홈 화면에 두기</h2>
+  <p class="lead">휴대폰 홈 화면에 이 우주를 두면, 카카오톡에서 초대 주소를 다시 찾지 않아도 아이콘 하나로 바로 들어옵니다.</p>
+  <div class="pin-steps" id="pin-steps"></div>
+  <div class="pin-acts" id="pin-acts"></div>
+  <p class="fine">다른 휴대폰이나 컴퓨터에서는 처음 받은 초대 주소로 한 번 더 열면 됩니다.</p>
+</section>
 
 <section class="slip sheet" id="invite" hidden role="dialog" aria-labelledby="invite-h">
   <button class="x" type="button" id="invite-x" aria-label="초대장 쓰기 닫기">
@@ -115,6 +136,12 @@
     <h2 id="closed-h" tabindex="-1">이 책은 누군가에게서 건네받아야 열립니다.</h2>
     <p class="byline">「알을 그리는 새」 · 임희준 지음</p>
     <p class="body" id="closed-body">이곳은 이 책을 건네받은 사람들이 선으로 이어진 우주입니다. 책을 건넨 사람이 보내 준 초대 주소로 들어와 주십시오.</p>
+    <form class="closed-form" id="closed-form" novalidate>
+      <label class="field-label" for="closed-addr">받은 초대 주소가 있다면 여기에 붙여 넣어도 됩니다</label>
+      <input class="line-input" id="closed-addr" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https:// 로 시작하는 초대 주소" aria-describedby="closed-err">
+      <p class="err" id="closed-err" hidden></p>
+      <button class="btn btn-main" type="submit">이 주소로 들어가기</button>
+    </form>
   </div>
 </div>
 
@@ -145,18 +172,19 @@
     <label for="demo-read">내가 읽은 분량 <output id="demo-read-out" for="demo-read">0%</output></label>
     <input type="range" id="demo-read" min="0" max="100" step="1" value="0">
     <button type="button" id="demo-replay">초대받는 순간부터 다시 보기</button>
+    <button type="button" id="demo-news">내가 없는 사이 누군가 이어진 것으로 해 보기</button>
     <p>이름과 감상은 모두 지어낸 것입니다. 시연용 화면에서는 책이 펼쳐지지 않고, 아무것도 저장되지 않습니다.</p>
   </div>
 </details>
 
 <div class="notes" id="notes" aria-live="polite"></div>
 
-<script src="js/config.js?v=20261208b"></script>
-<script src="js/data.js?v=20261208b"></script>
-<script src="js/planets.js?v=20261208b"></script>
-<script src="js/universe.js?v=20261208b"></script>
-<script src="js/source.js?v=20261208b"></script>
-<script src="js/reader.js?v=20261208b"></script>
-<script src="js/ui.js?v=20261208b"></script>
+<script src="js/config.js?v=20261208c"></script>
+<script src="js/data.js?v=20261208c"></script>
+<script src="js/planets.js?v=20261208c"></script>
+<script src="js/universe.js?v=20261208c"></script>
+<script src="js/source.js?v=20261208c"></script>
+<script src="js/reader.js?v=20261208c"></script>
+<script src="js/ui.js?v=20261208c"></script>
 </body>
 </html>
