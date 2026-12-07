@@ -62,9 +62,14 @@
     head.appendChild(pic);
     txt.appendChild(el('h2', null, n.name + (isMe ? ' (나)' : '')));
     txt.appendChild(el('p', 'who', n.isPending ? '나의 ' + Al.RELS[n.rel].label + ' · 아직 열지 않은 초대' : relLine(n)));
+    if (n.id !== 'author' && !n.isPending) {   /* 읽은 만큼 그어진 가는 선. 같은 내용은 아래 문장이 글로 말한다 */
+      var bar = el('div', 'card-prog'), fill = el('i');
+      bar.setAttribute('aria-hidden', 'true'); fill.style.width = (Math.max(0, Math.min(1, n.progress || 0)) * 100).toFixed(1) + '%';
+      bar.appendChild(fill); txt.appendChild(bar);
+    }
     head.appendChild(txt); card.appendChild(head);
-    if (n.id === 'author') P.starThumb(pic, 56);
-    else if (pic.tagName === 'CANVAS') P.thumb(pic, n.rel, { size: 56, variant: n.variant, ring: !!n.review, bright: P.brightOf(n.progress) });
+    if (n.id === 'author') P.starThumb(pic, 68);
+    else if (pic.tagName === 'CANVAS') P.thumb(pic, n.rel, { size: 68, variant: n.variant, ring: !!n.review, bright: P.brightOf(n.progress) });
 
     if (n.id === 'author') {
       card.appendChild(el('p', 'facts', '이 책이 처음 건네진 자리입니다. 지금 ' + (U.nodes().length - 1) + '명이 이어져 있습니다.'));
@@ -256,7 +261,12 @@
       $('#invite-done-h').textContent = name + ' 님에게 건넬 초대장입니다.';
       $('#invite-done-lead').textContent = '이 주소는 ' + name + ' 님에게만 보내 주십시오. 열고 이름을 적으면 ' + (amAuthor ? '알' : '당신의 행성') + '에서 선이 그어집니다.';
       $('#inv-addr').textContent = res.link;
-      $('#inv-share').hidden = !navigator.share;
+      /* 휴대폰처럼 바로 보낼 수 있으면 '보내기'가 주된 일이 된다. 산호색은 한 화면에 하나만 */
+      var canShare = !!navigator.share, sh = $('#inv-share'), cp = $('#inv-copy');
+      sh.hidden = !canShare;
+      sh.className = 'btn ' + (canShare ? 'btn-main' : 'btn-ink');
+      if (canShare && sh.nextElementSibling !== cp) cp.parentNode.insertBefore(sh, cp);
+      $('#inv-back').className = 'btn ' + (canShare ? 'btn-ink inv-back-quiet' : 'btn-main');
       $('#inv-demo-fine').hidden = !S.demo;
       invForm.hidden = true; invDone.hidden = false; $('#invite-done-h').focus();
     }, function (er) {
@@ -272,7 +282,10 @@
   });
   $('#inv-share').addEventListener('click', function () {
     if (!lastInvite || !navigator.share) return;
-    navigator.share({ title: '알을 그리는 새', text: lastInvite.name + ' 님, 「알을 그리는 새」를 건넵니다.', url: lastInvite.link }).catch(function () { /* 닫았을 때 */ });
+    navigator.share({ title: '알을 그리는 새', text: lastInvite.name + ' 님, 「알을 그리는 새」를 건넵니다.', url: lastInvite.link }).catch(function (e) {
+      if (e && e.name === 'AbortError') return;   /* 보내기 창을 그냥 닫았을 때 */
+      $('#inv-copy').click();                     /* 보내지 못했으면 주소라도 복사해 둔다 */
+    });
   });
   $('#inv-back').addEventListener('click', function () { closeInvite(); note((amAuthor ? '알' : '당신의 행성') + ' 곁에 빈자리가 생겼습니다. 초대장이 열리면 선이 그어집니다.', 6500); });
 

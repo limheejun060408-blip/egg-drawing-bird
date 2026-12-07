@@ -153,10 +153,12 @@ svg { display: block; }
 
 /* 행성 카드 */
 .card { position: fixed; z-index: 20; left: 0; top: 0; width: 300px; padding: 18px 20px 20px; will-change: transform; }
-.card-head { display: grid; grid-template-columns: 56px 1fr; column-gap: 14px; align-items: center; padding-right: 30px; }
-.card-head canvas { width: 56px; height: 56px; display: block; }
-.card-star { width: 56px; height: 56px; display: block; }
-.card-ghost { width: 34px; height: 34px; margin: 11px; border-radius: 50%; border: 1.5px dashed var(--on-paper-2); }
+.card-head { display: grid; grid-template-columns: 68px 1fr; column-gap: 14px; align-items: center; padding-right: 30px; margin-left: -6px; }
+.card-head canvas { width: 68px; height: 68px; display: block; }
+.card-star { width: 68px; height: 68px; display: block; }
+.card-ghost { width: 36px; height: 36px; margin: 16px; border-radius: 50%; border: 1.5px dashed var(--on-paper-2); }
+.card-prog { height: 2px; margin-top: 8px; border-radius: 2px; background: var(--paper-rule); overflow: hidden; }
+.card-prog i { display: block; height: 100%; border-radius: 2px; background: var(--on-paper); }
 .card h2 { font-size: 19px; line-height: 1.35; }
 .card .who { font-size: 13.5px; line-height: 1.5; color: var(--on-paper-2); }
 .card .facts { margin-top: 12px; font-size: 14.5px; line-height: 1.6; }
@@ -203,6 +205,8 @@ svg { display: block; }
 .addr { margin-top: 22px; padding: 14px 16px; border: 1px dashed #8d8571; border-radius: 3px; display: grid; gap: 12px; }
 .addr span { font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; word-break: break-all; font-variant-numeric: tabular-nums; }
 .addr-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.addr-acts .btn-main { margin-top: 0; width: auto; flex: 1 1 auto; min-height: 46px; }
+.sheet .inv-back-quiet { margin-top: 18px; width: 100%; }
 .sheet .demo-fine { margin-top: 12px; }
 
 /* 초대받은 사람이 처음 만나는 초대장 */

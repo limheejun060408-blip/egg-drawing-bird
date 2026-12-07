@@ -331,14 +331,73 @@
     trace(0, 0); ctx.strokeStyle = 'rgba(' + CREAM + ',0.9)'; ctx.lineWidth = 1.5 * w; ctx.stroke();
     trace(0.5, 0.4); ctx.strokeStyle = 'rgba(' + CREAM + ',0.35)'; ctx.lineWidth = 0.9 * w; ctx.stroke();
   }
+  function fontOf(size, weight) { return (weight || 400) + ' ' + size + 'px "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; }
   function label(text, x, y, size, alpha, weight) {
     if (alpha <= 0.02) return;
-    ctx.font = (weight || 400) + ' ' + size + 'px "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+    ctx.font = fontOf(size, weight);
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(20,19,15,' + (0.82 * alpha).toFixed(3) + ')'; ctx.strokeText(text, x, y);
     ctx.fillStyle = 'rgba(' + CREAM + ',' + alpha.toFixed(3) + ')'; ctx.fillText(text, x, y);
   }
   function onScreen(n, m) { return n.vis && n.px > -m && n.px < W + m && n.py > -m && n.py < H + m; }
+
+  /* 이름표 자리 정하기: 이름끼리 겹치면 덜 중요한 쪽이 비켜 준다(사라지지 않고 흐려진다).
+     나·고른 행성·가리킨 행성·알이 먼저, 나머지는 가까운 것부터. 행성은 언제나 그린다 */
+  var LW = {}, labs = [], taken = [], labT = 0;
+  function textW(text, size, weight) {
+    var k = weight + '|' + size + '|' + text, w = LW[k];
+    if (w == null) { ctx.font = fontOf(size, weight); w = LW[k] = ctx.measureText(text).width; }
+    return w;
+  }
+  var discs = [];   /* 화면에 그려지는 행성과 알: [x, y, 가로 반지름, 세로 반지름, 깊이]. 고리는 옆으로 넓다 */
+  function clash(x0, y0, x1, y1, d) {
+    var j, cx, cy;
+    for (j = 0; j < taken.length; j += 4) if (x0 < taken[j + 2] && x1 > taken[j] && y0 < taken[j + 3] && y1 > taken[j + 1]) return true;
+    /* 더 가까운 행성이 이름 위로 그려지면 가려진 이름은 비켜 준다 */
+    for (j = 0; j < discs.length; j += 5) {
+      if (discs[j + 4] >= d - 1) continue;
+      cx = (Math.max(x0, Math.min(discs[j], x1)) - discs[j]) / discs[j + 2];
+      cy = (Math.max(y0, Math.min(discs[j + 1], y1)) - discs[j + 1]) / discs[j + 3];
+      if (cx * cx + cy * cy < 1) return true;
+    }
+    return false;
+  }
+  function planLabels(star, gs, me) {
+    var now = performance.now(), dt = labT ? Math.min(64, now - labT) : 999, i, n, L, s, w, strong, below, x0, y0, x1, y1, ok, PAD = 4;
+    labT = now; labs.length = 0; taken.length = 0; discs.length = 0;
+    if (star.vis) discs.push(star.px, star.py, EGG_H * star.ps * 0.8, EGG_H * star.ps * 0.95, star.pd);
+    for (i = 0; i < nodes.length; i++) {
+      n = nodes[i]; if (n.id === 'author' || !(n.appear > 0.5 && onScreen(n, 60))) continue;
+      s = n.r * n.ps * (n.id === meId ? EGG * 0.8 : 1);
+      discs.push(n.px, n.py, s * (n.review ? 1.85 : 1), s, n.pd);
+    }
+    if (star.vis) { w = textW(star.name, 14, 650); taken.push(star.px - w / 2 - PAD, star.py + EGG_H * star.ps + 7 - PAD, star.px + w / 2 + PAD, star.py + EGG_H * star.ps + 7 + 18 + PAD); }
+    for (i = 0; i < nodes.length; i++) {
+      n = nodes[i]; if (n.id === 'author') continue;
+      if (!(n.appear >= 0.95 && onScreen(n, 120))) { n.lv = 0; n.lb = 0; continue; }
+      s = n.ps; strong = n.id === meId || n.id === selectedId || n.id === hoverId;
+      n.lb = strong ? 1 : clamp((s - 0.62) / 0.3, 0, 1) * (0.62 + 0.38 * n.progress) * fog(n.pd);
+      below = n.id === meId ? n.r * EGG * 1.12 : n.r + (n.review ? n.r * 0.5 : 0);
+      n.lsz = n.id === meId ? 14 : 12.5; n.lwt = strong ? 650 : 500; n.ly = n.py + below * s + 7;
+      w = textW(n.name, n.lsz, n.lwt);
+      labs.push({ n: n, pr: n.id === meId ? 0 : n.id === selectedId ? 1 : n.id === hoverId ? 2 : 4, d: n.pd * (n.lv > 0.5 ? 0.97 : 1), w: w, h: n.lsz * 1.3 });
+    }
+    for (i = 0; i < gs.length; i++) {
+      n = gs[i]; if (!me || !n.vis) { n.lv = 0; continue; }
+      n.lb = 1; n.ly = n.py + 17 * n.ps + 7;
+      w = Math.max(textW(n.name || '건넬 사람', 12.5, 500), n === ghost ? 0 : textW('아직 열지 않음', 11, 500));
+      labs.push({ n: n, pr: n === ghost ? 1.5 : n.id === selectedId ? 1 : 4, d: n.pd * (n.lv > 0.5 ? 0.97 : 1), w: w, h: n === ghost ? 16 : 33 });
+    }
+    labs.sort(function (a, b) { return a.pr - b.pr || a.d - b.d; });
+    for (i = 0; i < labs.length; i++) {
+      L = labs[i]; n = L.n;
+      x0 = n.px - L.w / 2 - PAD; x1 = n.px + L.w / 2 + PAD; y0 = n.ly - PAD; y1 = n.ly + L.h + PAD;
+      ok = L.pr < 4 || (n.lb > 0.05 && !clash(x0, y0, x1, y1, n.pd));
+      if (ok && n.lb >= 0.12) taken.push(x0, y0, x1, y1);
+      n.lv = n.lv == null || dt > 200 ? (ok ? 1 : 0) : n.lv + ((ok ? 1 : 0) - n.lv) * Math.min(1, dt / (ok ? 220 : 140));
+      if (L.pr < 4) n.lv = Math.max(n.lv, ok ? 1 : 0);
+    }
+  }
 
   /* 한 장면: 먼 것부터 가까운 것 순서로 선과 행성을 겹쳐 그린다 */
   var items = [];
@@ -349,6 +408,7 @@
     for (i = 0; i < nodes.length; i++) projNode(nodes[i]);
     for (i = 0; i < gs.length; i++) projNode(gs[i]);
     drawSky(t, star);
+    planLabels(star, gs, me);
 
     items.length = 0;
     for (i = 0; i < nodes.length; i++) {
@@ -369,6 +429,15 @@
       else if (items[i].k === 2) drawPlanet(n, star);
       else if (items[i].k === 3) drawInviteLine(n, me);
       else drawInvite(n, star);
+    }
+    /* 이름은 맨 위에: 가까운 행성에 가려질 이름은 planLabels가 이미 비켜 두었다 */
+    for (i = 0; i < labs.length; i++) {
+      n = labs[i].n;
+      if (n.isPending || n === ghost) {
+        var lv = n.lv == null ? 1 : n.lv;
+        label(n.name ? n.name : '건넬 사람', n.px, n.ly, 12.5, 0.85 * lv, 500);
+        if (n !== ghost) label('아직 열지 않음', n.px, n.ly + 17, 11, 0.6 * lv, 500);
+      } else label(n.name, n.px, n.ly, n.lsz, (n.lb || 0) * (n.lv || 0), n.lwt);
     }
     if (star.vis) label(star.name, star.px, star.py + EGG_H * star.ps + 7, 14, 1, 650);
   }
@@ -405,12 +474,6 @@
       ctx.beginPath(); ctx.arc(x, y, r + 4.5 + (n.review ? r * 0.95 : 0), 0, 6.2832); ctx.stroke();
     }
     if (n.id === meId) drawEgg(n);
-    if (n.appear < 0.95) return;
-    /* 이름 */
-    var strong = n.id === meId || n.id === selectedId || n.id === hoverId;
-    var a = strong ? 1 : clamp((s - 0.62) / 0.3, 0, 1) * (0.62 + 0.38 * n.progress) * f;
-    var below = n.id === meId ? n.r * EGG * 1.12 : n.r + (n.review ? n.r * 0.5 : 0);
-    label(n.name, x, y + below * s + 7, n.id === meId ? 14 : 12.5, a, strong ? 650 : 500);
   }
   /* 아직 열리지 않은 초대와, 쓰는 중인 초대 */
   function drawInviteLine(n, me) {
@@ -425,8 +488,6 @@
     if (!n.plain) { ctx.globalAlpha = n === ghost ? 0.5 : 0.34; P.paint(ctx, n.rel, n.variant, x, y, 13 * s, Math.atan2(star.py - y, star.px - x), 0.5); ctx.globalAlpha = 1; }
     ctx.setLineDash([2.5, 4]); ctx.strokeStyle = 'rgba(' + CREAM + ',' + (n.id === selectedId ? 0.95 : 0.6) + ')'; ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.arc(x, y, 16.5 * s, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
-    label(n.name ? n.name : '건넬 사람', x, y + 17 * s + 7, 12.5, 0.85, 500);
-    if (n !== ghost) label('아직 열지 않음', x, y + 17 * s + 24, 11, 0.6, 500);
   }
 
   function frame(now) {
@@ -560,7 +621,8 @@
   function loadNameFont() {
     if (!document.fonts || !document.fonts.load) return;
     var text = nodes.concat(pending).map(function (n) { return n.name || ''; }).join('') + '건넬 사람아직 열지 않음';
-    document.fonts.load('500 13px "Pretendard"', text); document.fonts.load('650 14px "Pretendard"', text);
+    Promise.all([document.fonts.load('500 13px "Pretendard"', text), document.fonts.load('650 14px "Pretendard"', text)])
+      .then(function () { LW = {}; }, function () { /* 글꼴이 늦어도 이름은 기본 글꼴로 보인다 */ });
   }
   U.node = function (id) { return byId[id] || pending.filter(function (p) { return p.id === id; })[0] || null; };
   U.me = function () { return byId[meId] || null; };

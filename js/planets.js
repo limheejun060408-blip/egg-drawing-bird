@@ -326,7 +326,8 @@
     var cv = t.cv, o = t.o, css = o.size || cv.clientWidth || 32, dpr = Math.min(3, window.devicePixelRatio || 1);
     cv.width = cv.height = Math.round(css * dpr);
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, css, css);
-    var r = o.ring ? css * 0.25 : css * 0.46, c = css / 2;
+    /* 고리는 기울어져 반지름의 1.84배까지 뻗는다: 0.265배면 고리 끝이 그림 안에 남는다 */
+    var r = o.ring ? css * 0.265 : css * 0.46, c = css / 2;
     var bright = o.bright == null ? 1 : o.bright;
     if (o.ring) P.ring(ctx, c, c, r, false, bright);
     P.paint(ctx, t.type, o.variant || 0, c, c, r, o.ang == null ? -2.3 : o.ang, bright);
