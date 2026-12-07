@@ -244,10 +244,20 @@
       return d.getPage(1).then(function (p) { var v = p.getViewport({ scale: 1 }); PAGE_AR = v.width / v.height; return d; });
     });
   }
-  function units() { return mode === 'spread' ? Math.ceil((N - 1) / 2) + 1 : N; }
+  /* 펼침 순서: 앞표지(닫힌 책) → 본문 → 뒷표지. 표지는 인쇄본 쪽이 아니라 그림이라 음수로 적는다 */
+  var FRONT = -1, BACK = -2;
+  function inner() { return mode === 'spread' ? Math.ceil((N - 1) / 2) + 1 : N; }
+  function units() { return inner() + 2; }
   /* 1쪽은 오른쪽에 홀로, 그다음부터 짝수 쪽이 왼쪽, 홀수 쪽이 오른쪽 */
-  function pagesOf(u) { if (mode === 'single') return [u]; return u === 0 ? [null, 0] : [2 * u - 1, 2 * u < N ? 2 * u : null]; }
-  function unitOf(pg) { pg = clamp(pg, 0, N - 1); return mode === 'single' ? pg : (pg === 0 ? 0 : Math.ceil(pg / 2)); }
+  function pagesOf(u) {
+    if (u <= 0) return [FRONT];
+    if (u >= inner() + 1) return [BACK];
+    var i = u - 1;
+    if (mode === 'single') return [i];
+    return i === 0 ? [null, 0] : [2 * i - 1, 2 * i < N ? 2 * i : null];
+  }
+  function unitOf(pg) { pg = clamp(pg, 0, N - 1); return 1 + (mode === 'single' ? pg : (pg === 0 ? 0 : Math.ceil(pg / 2))); }
+  function realOf(p) { return p === FRONT ? 0 : p === BACK ? N - 1 : p; }
   function enterPrint() {
     sheet = el('div', 'r-sheet');
     slotL = el('div', 'r-page r-left'); slotR = el('div', 'r-page r-right');
@@ -256,35 +266,54 @@
     stage.appendChild(sheet);
     sizePrint();
     cur = -1;
-    showUnit(unitOf(place), 'open');
+    showUnit(place <= 0 ? 0 : unitOf(place), 'open');   // 처음 펴는 사람은 앞표지부터
   }
   function sizePrint() {
     var n = mode === 'spread' ? 2 : 1, padX = mode === 'spread' ? 72 : 56, padY = 20;
     var sw = stage.clientWidth - padX * 2, sh = stage.clientHeight - padY * 2;
     var w = Math.floor(Math.min(sh * PAGE_AR, sw / n));
     if (w !== pageW) { pageW = w; canv = {}; }
-    sheet.style.width = (w * n) + 'px'; sheet.style.height = Math.round(w / PAGE_AR) + 'px';
+    sheet.style.height = Math.round(w / PAGE_AR) + 'px';
   }
   function showUnit(u, how) {
     u = clamp(u, 0, units() - 1);
     if (u === cur && how !== 'redraw') return;
-    var dir = u > cur ? 'next' : 'prev';
+    var from = cur, dir = u > cur ? 'next' : 'prev';
     cur = u;
-    var pgs = pagesOf(u);
-    if (mode === 'spread') { fillSlot(slotL, pgs[0]); fillSlot(slotR, pgs[1]); } else fillSlot(slotR, pgs[0]);
-    if (how !== 'redraw') turnMotion(how || dir);
-    var real = pgs.filter(function (x) { return x != null; });
-    setPlace(real[0]);
-    viewed(real[0], real[real.length - 1], real.reduce(function (s, p) { return s + (book.pc[p] || 0); }, 0));
-    drawFoot(); drawWhere(real[0]); speak(real[0], real[real.length - 1]);
+    var pgs = pagesOf(u), closed = pgs.length === 1 && (pgs[0] === FRONT || pgs[0] === BACK);
+    /* 표지는 닫힌 책: 한 쪽만 가운데에 */
+    sheet.style.width = (pageW * (mode === 'spread' && !closed ? 2 : 1)) + 'px';
+    sheet.classList.toggle('is-closed', closed);
+    if (mode === 'spread') {
+      slotL.hidden = closed;
+      if (closed) fillSlot(slotR, pgs[0]); else { fillSlot(slotL, pgs[0]); fillSlot(slotR, pgs[1]); }
+    } else fillSlot(slotR, pgs[0]);
+    if (how !== 'redraw') turnMotion(from === 0 && u === 1 && mode === 'spread' ? 'open' : (how || dir));
+    var real = pgs.filter(function (x) { return x != null; }).map(realOf);
+    setPlace(pgs[0] === FRONT ? 0 : real[0]);
+    viewed(real[0], real[real.length - 1], closed ? 0 : real.reduce(function (s, p) { return s + (book.pc[p] || 0); }, 0));
+    drawFoot(); drawWhere(real[0]); speak(real[0], real[real.length - 1], closed ? pgs[0] : null);
     btnPrev.disabled = u === 0; btnNext.disabled = u === units() - 1;
-    setTimeout(function () { if (mode !== 'flow' && cur === u) { pagesOf(u + 1).concat(pagesOf(u - 1 < 0 ? 0 : u - 1)).forEach(function (p) { if (p != null) render(p); }); trim(); } }, 60);
+    setTimeout(function () { if (mode !== 'flow' && cur === u) { pagesOf(u + 1).concat(pagesOf(u - 1 < 0 ? 0 : u - 1)).forEach(function (p) { if (p != null && p >= 0) render(p); }); trim(); } }, 60);
+  }
+  function coverSlot(slot, pg) {
+    var side = pg === FRONT ? 'front' : 'back', c = book.cover && book.cover[side];
+    slot.classList.add('is-cover');
+    if (!c) { slot.classList.add('is-blank'); return; }
+    var im = el('img'); im.alt = ''; im.style.width = '100%'; im.style.height = '100%'; im.style.display = 'block';
+    slot.appendChild(im);
+    imgUrl('img/' + c.src).then(function (u) { if (slot.dataset.pg === String(pg)) im.src = u; });
+  }
+  function imgUrl(path) {
+    return imgUrls[path] ? Promise.resolve(imgUrls[path]) : getFile(path, 'blob').then(function (bl) { return (imgUrls[path] = URL.createObjectURL(bl)); });
   }
   function fillSlot(slot, pg) {
     slot.textContent = '';
     slot.classList.toggle('is-blank', pg == null);
+    slot.classList.remove('is-cover', 'is-loading');
     slot.dataset.pg = pg == null ? '' : String(pg);
     if (pg == null) return;
+    if (pg < 0) { coverSlot(slot, pg); return; }
     var hit = canv[pg];
     if (hit && hit.el) { slot.appendChild(hit.el); return; }
     slot.classList.add('is-loading');
@@ -316,13 +345,13 @@
     return job;
   }
   function trim() {
-    var keep = {}; [cur - 1, cur, cur + 1].forEach(function (u) { if (u >= 0 && u < units()) pagesOf(u).forEach(function (p) { if (p != null) keep[p] = true; }); });
+    var keep = {}; [cur - 1, cur, cur + 1].forEach(function (u) { if (u >= 0 && u < units()) pagesOf(u).forEach(function (p) { if (p != null && p >= 0) keep[p] = true; }); });
     Object.keys(canv).forEach(function (k) { if (!keep[k] && canv[k].el) { canv[k].el.width = 0; delete canv[k]; } });
   }
   function turnMotion(how) {
     if (reduce || !sheet || !sheet.animate || how === 'jump') return;
     if (how === 'open') {
-      if (mode === 'spread') slotL.animate([{ transform: 'perspective(2200px) rotateY(-82deg)', opacity: 0 }, { transform: 'perspective(2200px) rotateY(0deg)', opacity: 1 }], { duration: 1100, easing: EASE });
+      if (mode === 'spread' && !slotL.hidden) slotL.animate([{ transform: 'perspective(2200px) rotateY(-82deg)', opacity: 0 }, { transform: 'perspective(2200px) rotateY(0deg)', opacity: 1 }], { duration: 1100, easing: EASE });
       slotR.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 700, easing: EASE });
       return;
     }
@@ -350,8 +379,9 @@
         e = el('div', 'r-' + b.t); var box = el('div');
         box.appendChild(el('small', null, b.label)); var t = el('h2'); t.innerHTML = clean(b.h); box.appendChild(t);
         e.appendChild(box); break;
-      case 'img': case 'fig':
-        e = el('figure', 'r-' + b.t); var im = el('img'); im.alt = ''; im.decoding = 'async';
+      case 'img': case 'fig': case 'cover': case 'back':
+        e = el('figure', b.t === 'back' ? 'r-backcover' : 'r-' + b.t); var im = el('img'); im.decoding = 'async';
+        im.alt = b.t === 'cover' ? '앞표지. 「알을 그리는 새」, 임희준 지음.' : b.t === 'back' ? '뒤표지.' : '';
         im.width = b.w; im.height = b.ht; im.style.aspectRatio = b.w + ' / ' + b.ht;
         e.appendChild(im); break;
       default: e = el('div');
@@ -427,14 +457,12 @@
     for (var q = Math.max(0, p - 1); q <= Math.min(fPages - 1, p + 2); q++) {
       for (var k = pFirst[q]; k <= pLast[q]; k++) {
         var b = book.blocks[k];
-        if (b.t !== 'img' && b.t !== 'fig') continue;
+        if (!/^(img|fig|cover|back)$/.test(b.t)) continue;
         (function (k, b) {
           var im = flowEls[k].firstChild;
           if (im.src || im.dataset.busy) return;
           im.dataset.busy = '1';
-          var path = 'img/' + b.src;
-          (imgUrls[path] ? Promise.resolve(imgUrls[path]) : getFile(path, 'blob').then(function (bl) { return (imgUrls[path] = URL.createObjectURL(bl)); }))
-            .then(function (u) { im.src = u; }, function () { delete im.dataset.busy; });
+          imgUrl('img/' + b.src).then(function (u) { im.src = u; }, function () { delete im.dataset.busy; });
         })(k, b);
       }
     }
@@ -474,7 +502,7 @@
     if (mode === 'flow') label = (cur + 1) + ' / ' + fPages;
     else {
       var pgs = pagesOf(cur).filter(function (x) { return x != null; });
-      label = pgs.map(function (p) { return p + 1; }).join('–') + '쪽 / ' + N;
+      label = pgs[0] === FRONT ? '앞표지' : pgs[0] === BACK ? '뒤표지' : pgs.map(function (p) { return p + 1; }).join('–') + '쪽 / ' + N;
     }
     num.textContent = label;
     lineRead.style.transform = 'scaleX(' + progress.toFixed(4) + ')';
@@ -483,9 +511,10 @@
   }
   function drawWhere(pg) { var t = tocAt(pg, 1); where.textContent = t ? t.x : '알을 그리는 새'; }
   /* 화면 읽기 프로그램을 위해: 인쇄본 쪽은 그림이라, 그 쪽의 글을 따로 둔다 */
-  function speak(a, b) {
+  function speak(a, b, cover) {
     if (mode === 'flow') return;
     srText.textContent = '';
+    if (cover != null) { srText.appendChild(el('p', null, cover === FRONT ? '앞표지. 「알을 그리는 새」, 임희준 지음.' : '뒤표지.')); return; }
     book.blocks.forEach(function (x) {
       if (x.pg < a || x.pg > b || !x.h || typeof x.h !== 'string') return;
       var p = el('p'); p.textContent = (x.label ? x.label + ' ' : '') + x.h.replace(/<br>/g, ' ').replace(/<[^>]+>/g, ''); srText.appendChild(p);

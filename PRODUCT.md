@@ -14,7 +14,7 @@ delegated: 빌드 없는 정적 HTML/CSS/JS, 지도는 캔버스. 저자가 개�
 - 기록: Supabase 무료 요금제, 서울 지역. 설계는 `supabase/schema.sql`. 브라우저는 초대 열쇠를 받는 함수만 부를 수 있다.
 - 무료 요금제의 일주일 무활동 정지는 `.github/workflows/keepalive.yml`이 이틀마다 깨워서 막는다.
 - 책 파일은 공개 저장소에 두지 않는다. Supabase의 공개되지 않는 보관함 `book`에 있고, 책 함수(`supabase/functions/book`)가 열쇠를 확인한 뒤 일주일짜리 주소를 내준다. 브라우저는 한 번 받은 책을 보관해 두고 판이 바뀔 때만 다시 받는다.
-- 책을 고쳐 다시 올릴 때: `tools/build_book.py`로 만들고 `tools/upload_book.sh`로 올린다(지은이 열쇠 필요).
+- 책을 고쳐 다시 올릴 때: `tools/build_book.py`(원고·인쇄본·표지 PDF를 넣는다)로 만들고 `tools/upload_book.sh`로 올린다(지은이 열쇠 필요).
 - 넓은 화면의 인쇄본은 pdf.js(`vendor/pdfjs`, Apache 2.0)로 그린다.
 
 ## Users

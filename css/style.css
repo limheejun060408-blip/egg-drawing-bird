@@ -369,7 +369,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .r-dict + .r-p { margin-top: 1em !important; }
 .r-ch { break-before: column; padding-top: 1.4em; margin-bottom: 1.6em !important; font-size: 1.3em; font-weight: 600; line-height: 1.5; text-wrap: balance; break-after: avoid; }
 .r-sec { break-before: column; padding: 3.2em 0 2.2em; text-align: center; font-size: 1.45em; font-weight: 600; line-height: 1.4; break-after: avoid; }
-.r-epi, .r-part, .r-jang, .r-img { break-before: column; break-after: column; break-inside: avoid; height: var(--col-h); display: grid; place-items: center; text-align: center; }
+.r-epi, .r-part, .r-jang, .r-img, .r-cover, .r-backcover { break-before: column; break-after: column; break-inside: avoid; height: var(--col-h); display: grid; place-items: center; text-align: center; }
 .r-epi p { font-size: .9em; line-height: 2.3; color: #3b3830; }
 .r-part small, .r-jang small { display: block; font-size: .82em; font-weight: 600; letter-spacing: .12em; }
 .r-part h2, .r-jang h2 { font-weight: 600; letter-spacing: .08em; line-height: 1.3; }
@@ -378,6 +378,11 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .r-jang small { margin-bottom: .7em; }
 .r-jang h2 { font-size: 2.4em; }
 .r-img img { display: block; max-width: 100%; max-height: var(--col-h); width: auto; height: auto; }
+/* 표지는 종이 위에 놓인 책 한 권처럼 */
+.r-cover img, .r-backcover img { display: block; max-width: 100%; max-height: calc(var(--col-h) - 28px); width: auto; height: auto; border-radius: 2px 5px 5px 2px; box-shadow: 0 22px 40px -22px rgba(34, 32, 28, .55), 0 2px 6px rgba(34, 32, 28, .14); }
+.r-backcover img { border-radius: 5px 2px 2px 5px; }
+.r-page.is-cover { border-radius: 2px 5px 5px 2px; overflow: hidden; box-shadow: 0 36px 80px -30px rgba(0, 0, 0, .95), 0 8px 20px -6px rgba(0, 0, 0, .6); }
+.r-page.is-cover::before { display: none; }
 .r-fig { margin: 1.2em auto 1.4em !important; break-inside: avoid; text-align: center; }
 .r-fig img { display: inline-block; width: min(100%, 300px); height: auto; }
 .r-img img:not([src]), .r-fig img:not([src]) { visibility: hidden; }

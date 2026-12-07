@@ -1,5 +1,5 @@
 # 원고(docx)와 인쇄본(pdf)으로 읽기 화면용 자료를 만든다.
-# 쓰는 법: py tools/build_book.py "../마이 북_진짜 최종.docx" "../본문.pdf" book-local
+# 쓰는 법: py tools/build_book.py "../마이 북_진짜 최종.docx" "../본문.pdf" "../표지.pdf" book-local
 #          (pymupdf와 Pillow가 필요하다: py -m pip install pymupdf pillow)
 # 만든 파일은 공개 저장소에 올리지 않는다(.gitignore). 올리는 일은 tools/upload_book.sh가 한다.
 # 원고 맨 끝의 연락처(Contact 꼴)와 인쇄본 마지막 연락처 쪽은 빼고 만든다.
@@ -10,7 +10,7 @@ import sys, re, json, zipfile, html, io, os, unicodedata
 import pymupdf
 from PIL import Image, ImageChops
 
-DOCX, PDF, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+DOCX, PDF, COVER, OUT = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 os.makedirs(os.path.join(OUT, 'img'), exist_ok=True)
 
 z = zipfile.ZipFile(DOCX)
@@ -134,12 +134,33 @@ for b in blocks:
     im.save(os.path.join(OUT, 'img', name), 'WEBP', quality=82, method=6)
     b['src'] = name; b['w'] = im.width; b['ht'] = im.height
 
+# ── 표지: 인쇄용 표지는 뒷표지·책등·앞표지가 한 장이다. 앞표지 그림의 테두리(재단선)를 찾아
+#    본문 쪽과 같은 여백을 두고 앞표지와 뒷표지를 잘라 낸다 ──
+cv = pymupdf.open(COVER)[0]
+art = max(cv.get_image_info(), key=lambda m: (m['bbox'][2] - m['bbox'][0]) * (m['bbox'][3] - m['bbox'][1]))['bbox']
+fl, ft, fr, fb = art
+bleed = max(0, (doc[0].rect.width - (fr - fl)) / 2)
+mid = cv.rect.width / 2                                  # 책등 가운데
+clips = {'front': pymupdf.Rect(fl - bleed, ft - bleed, fr + bleed, fb + bleed),
+         'back': pymupdf.Rect(2 * mid - fr - bleed, ft - bleed, 2 * mid - fl + bleed, fb + bleed)}
+cover = {}
+for side, clip in clips.items():
+    dpi = round(1400 / (clip.width / 72))
+    pix = cv.get_pixmap(clip=clip, dpi=dpi)
+    im = Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
+    name = 'cover-' + side + '.webp'
+    im.save(os.path.join(OUT, 'img', name), 'WEBP', quality=88, method=6)
+    cover[side] = {'src': name, 'w': im.width, 'ht': im.height}
+blocks.insert(0, {'t': 'cover', 'pg': 0, **cover['front']})
+blocks.append({'t': 'back', 'pg': N - 1, **cover['back']})
+for t in toc: t['b'] += 1
+
 for b in blocks: b.pop('x', None)
 
 chars = sum(len(re.sub(r'<[^>]+>', '', b.get('h', ''))) for b in blocks)
 # 쪽마다 글자 수(머무는 시간을 가늠하는 데 쓴다)
 pc = [len(ptext[i]) for i in range(N)]
-book = {'v': 1, 'title': '알을 그리는 새', 'pages': N, 'pc': pc, 'blocks': blocks, 'toc': toc}
+book = {'v': 1, 'title': '알을 그리는 새', 'pages': N, 'pc': pc, 'cover': cover, 'blocks': blocks, 'toc': toc}
 json.dump(book, open(os.path.join(OUT, 'book.json'), 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
 
 # ── 인쇄본: 연락처 쪽을 빼고, 그림을 화면에 알맞게 줄인다 ──
