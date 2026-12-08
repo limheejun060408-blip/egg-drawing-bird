@@ -27,6 +27,7 @@
     setTimeout(function () { dismiss(n); }, ms || 5200);
     return n;
   }
+  Al.note = function (t, ms) { return note(t, ms); };
   var ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
   var ICON_OUT = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4"/></svg>';
   function xButton(label, fn) { var b = el('button', 'x'); b.type = 'button'; b.setAttribute('aria-label', label); b.innerHTML = ICON_X; b.addEventListener('click', fn); return b; }
@@ -220,8 +221,9 @@
       place: myPlace, progress: myProgress,
       onProgress: function (v) { setProgress(v, false, true); },
       onSave: function (place, v) { myPlace = place; S.savePlace(place, v).catch(function () { /* 다음 쪽에서 다시 남긴다 */ }); },
-      onClose: function () { updateActs(); if (pendingHatch) { pendingHatch = false; setTimeout(playHatch, 700); } }
+      onClose: function () { dropOv('reader'); updateActs(); if (pendingHatch) { pendingHatch = false; setTimeout(playHatch, 700); } }
     });
+    if (Al.reader.isOpen) pushOv('reader');
   });
   inviteBtn.addEventListener('click', function () {
     if (!canInvite()) { note('1부를 다 읽으면 초대장을 쓸 수 있습니다. 지금은 1부의 ' + Math.min(99, Math.floor(myProgress / Al.INVITE_AT * 100)) + '%를 읽었습니다.'); return; }
@@ -230,17 +232,19 @@
   $('#z-in').addEventListener('click', function () { U.zoomBy(1.4); });
   $('#z-out').addEventListener('click', function () { U.zoomBy(1 / 1.4); });
   $('#z-home').addEventListener('click', function () { U.home(); });
-  /* 입체와 평면. 단추에는 누르면 바뀔 쪽을 적는다 */
-  var dimBtn = $('#z-dim');
+  /* 입체와 평면. 지금 보는 쪽이 채워진 두 칸 알약 */
+  var dimSeg = $('#z-dim');
   function syncDim() {
     var solid = U.isSolid();
-    dimBtn.firstChild.textContent = solid ? '2D' : '3D';
-    dimBtn.setAttribute('aria-label', solid ? '평면으로 보기' : '입체로 보기');
+    Array.prototype.forEach.call(dimSeg.querySelectorAll('button'), function (b) { b.setAttribute('aria-pressed', (b.dataset.solid === '1') === solid ? 'true' : 'false'); });
     $('#sky').setAttribute('aria-label', '책이 건네진 길을 그린 지도입니다. ' + (solid
       ? '끌어서 돌려 보고, 휠이나 두 손가락으로 확대합니다. 화살표 글쇠로 돌리고, Shift와 화살표로 옮기고, 더하기와 빼기로 확대합니다.'
       : '끌어서 움직이고, 휠이나 두 손가락으로 확대합니다. 화살표와 더하기, 빼기 글쇠로도 움직입니다.'));
   }
-  dimBtn.addEventListener('click', function () { U.setSolid(!U.isSolid()); syncDim(); });
+  dimSeg.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var want = b.dataset.solid === '1'; if (want !== U.isSolid()) U.setSolid(want); syncDim();
+  });
 
   /* fromReader: 책 화면이 읽던 자리와 함께 따로 저장하므로 여기서는 저장하지 않는다 */
   function setProgress(v, quiet, fromReader) {
@@ -331,12 +335,12 @@
 
       var li2 = el('li'), c2 = document.createElement('canvas'); li2.dataset.rel = key;
       li2.appendChild(c2); li2.appendChild(document.createTextNode(r.label)); dr.appendChild(li2);
-      P.thumb(c2, key, { size: 32 });
+      P.thumb(c2, key, { size: 34 });
 
       var lab = el('label'), inp = document.createElement('input'), c3 = document.createElement('canvas');
       inp.type = 'radio'; inp.name = 'rel'; inp.value = key;
       lab.appendChild(inp); lab.appendChild(c3); lab.appendChild(el('b', null, r.label)); invRels.appendChild(lab);
-      P.thumb(c3, key, { size: 44, variant: i % P.VARIANTS });
+      P.thumb(c3, key, { size: 48, variant: i % P.VARIANTS });
       inp.addEventListener('change', function () { $('#inv-rel-err').hidden = true; syncGhost(); });
     });
     relLook = el('p', 'rel-look'); relLook.setAttribute('aria-live', 'polite'); invRels.parentNode.appendChild(relLook);
@@ -345,6 +349,8 @@
     var lt = $('#legend-toggle'), legend = $('#legend');
     lt.addEventListener('click', function () { var open = legend.classList.toggle('is-open'); lt.setAttribute('aria-expanded', open ? 'true' : 'false'); });
   }
+  function closeLegend() { var lg = $('#legend'); if (!lg.classList.contains('is-open')) return; lg.classList.remove('is-open'); $('#legend-toggle').setAttribute('aria-expanded', 'false'); }
+  $('#sky').addEventListener('pointerdown', closeLegend);
 
   /* 글쇠로 행성을 고르는 사람을 위한 목록 */
   function buildList() {
@@ -432,7 +438,7 @@
       door.hidden = true;
       U.connect(spec).then(function () {
         settle(); setProgress(0, true);
-        note(world.inviter.name + ' 님과 이어졌습니다. 이제 책을 펼 수 있습니다.', 6500);
+        note(world.inviter.name + ' 님과 이어졌습니다. 행성을 눌러 이야기를 보거나, 아래에서 책을 펼 수 있습니다.', 7000);
         mem('al-seen', '[]');
         setTimeout(pinHint, 7600);
         bookBtn.focus({ preventScroll: true });
@@ -573,6 +579,70 @@
     }
   });
   window.addEventListener('resize', function () { if (!sheet.hidden) { var o = sheetOffset(); U.setOffset(o[0], o[1], 0); } });
+
+  /* ── 폰의 뒤로 가기: 열린 것(책, 초대장 쓰기, 홈 화면에 두기, 행성 카드)을 닫는다 ──
+     열 때 같은 주소(#k= 열쇠 그대로)로 기록을 하나 쌓고, 뒤로 가면 사이트를 떠나는 대신 그것을 닫는다.
+     단추로 직접 닫으면 쌓아 둔 기록을 조용히 거둔다. 하나에서 다른 것으로 바로 넘어가면 기록을 바꿔 적는다 */
+  var ovl = null, skipPop = false;
+  try { if (history.state && history.state.ov) history.replaceState(null, '', location.href); } catch (e) { /* 기록을 못 고쳐도 된다 */ }
+  function pushOv(name) {
+    if (ovl === name) return;
+    try {
+      if (history.state && history.state.ov) history.replaceState({ ov: name }, '', location.href);
+      else history.pushState({ ov: name }, '', location.href);
+    } catch (e) { return; }
+    ovl = name;
+  }
+  function dropOv(name) {
+    if (ovl !== name) return;
+    ovl = null;
+    setTimeout(function () { if (!ovl && history.state && history.state.ov) { skipPop = true; history.back(); } }, 0);
+  }
+  window.addEventListener('popstate', function () {
+    if (skipPop) { skipPop = false; return; }
+    var n = ovl; ovl = null;
+    if (n === 'reader') Al.reader.close();
+    else if (n === 'invite') closeInvite();
+    else if (n === 'pin') closePin();
+    else if (n === 'card') closeCard();
+  });
+  /* 열리고 닫히는 것을 지켜보며 기록·막·표시를 맞춘다(먼저 등록한 것이 먼저 불린다) */
+  var scrim = $('#scrim');
+  function watch(node, name) {
+    new MutationObserver(function () {
+      if (node.hidden) dropOv(name); else { pushOv(name); closeLegend(); }
+      if (name === 'card') body.classList.toggle('has-card', !node.hidden);
+      scrim.hidden = sheet.hidden && pin.hidden;
+    }).observe(node, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  watch(card, 'card'); watch(sheet, 'invite'); watch(pin, 'pin');
+  scrim.addEventListener('click', function () { if (!pin.hidden) closePin(); else if (!sheet.hidden) closeInvite(); });
+
+  /* 아래에서 올라온 종이(폰)는 손잡이를 끌어내리면 닫힌다 */
+  function grip(node, close) {
+    var g = el('div', 'grip'), y0 = null;
+    g.setAttribute('aria-hidden', 'true'); node.insertBefore(g, node.firstChild);
+    g.addEventListener('pointerdown', function (e) { y0 = e.clientY; try { g.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ } });
+    g.addEventListener('pointermove', function (e) { if (y0 == null) return; var d = Math.max(0, e.clientY - y0); node.style.transform = d ? 'translateY(' + d + 'px)' : ''; });
+    function end(e) {
+      if (y0 == null) return; var d = e.clientY - y0; y0 = null; node.style.transform = '';
+      if (d > 70) close();
+    }
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', function () { y0 = null; node.style.transform = ''; });
+  }
+  grip(sheet, function () { closeInvite(); }); grip(pin, closePin);
+
+  /* 대화 상자 안에서만 Tab이 돈다 */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Tab' || Al.reader.isOpen) return;
+    var box = [pin, sheet, door, closed].filter(function (n) { return !n.hidden; })[0]; if (!box) return;
+    var f = Array.prototype.filter.call(box.querySelectorAll('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])'), function (n) { return !n.disabled && n.offsetParent !== null; });
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1], a = document.activeElement;
+    if (!box.contains(a)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+  });
   window.addEventListener('hashchange', function () { if (/[#&]k=/.test(location.hash)) location.reload(); });
 
   /* ── 시작 ─────────────────────────────────────────── */

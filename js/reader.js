@@ -30,9 +30,12 @@
   var PRINT = false;      // 넓은 화면에서 인쇄본 PDF를 그대로 보여 줄지
   var cur = 0;            // flow: 화면 쪽 번호, 그 밖: 펼침(또는 쪽) 번호
   var printOk = true, lastFocus = null, loading = null, opening = false;
+  /* 글자 크기: 네 단계. 기기에 기억한다 */
+  var FS = [0.88, 1, 1.14, 1.28], fsi = 1;
+  try { var fsv = parseFloat(localStorage.getItem('al-fs')); if (FS.indexOf(fsv) >= 0) fsi = FS.indexOf(fsv); } catch (e) { /* 기본 크기 */ }
 
   /* ── 틀 ───────────────────────────────────────────── */
-  var root, stage, head, where, foot, num, lineRead, lineAt, tocNav, tocList, wait, waitText, waitBar, waitRetry, btnFull, btnToc, btnBack, btnPrev, btnNext, srText;
+  var root, stage, head, where, foot, num, lineRead, lineAt, tocNav, tocList, wait, waitText, waitBar, waitRetry, btnFull, btnToc, btnBack, btnPrev, btnNext, srText, btnSmall, btnBig;
   function build() {
     if (root) return;
     root = el('div', 'reader'); root.hidden = true;
@@ -44,7 +47,9 @@
     var tools = el('div', 'r-tools');
     btnToc = el('button', 'r-tool', '차례'); btnToc.type = 'button'; btnToc.setAttribute('aria-expanded', 'false');
     btnFull = el('button', 'r-tool r-icon'); btnFull.type = 'button'; btnFull.setAttribute('aria-label', '전체 화면'); btnFull.innerHTML = ICON.full;
-    tools.appendChild(btnToc); tools.appendChild(btnFull);
+    btnSmall = el('button', 'r-tool r-fs', '가-'); btnSmall.type = 'button'; btnSmall.setAttribute('aria-label', '글자 작게');
+    btnBig = el('button', 'r-tool r-fs', '가+'); btnBig.type = 'button'; btnBig.setAttribute('aria-label', '글자 크게');
+    tools.appendChild(btnSmall); tools.appendChild(btnBig); tools.appendChild(btnToc); tools.appendChild(btnFull);
     head.appendChild(btnBack); head.appendChild(where); head.appendChild(tools);
 
     stage = el('div', 'r-stage');
@@ -77,6 +82,10 @@
     btnPrev.addEventListener('click', function () { prev(); });
     btnNext.addEventListener('click', function () { next(); });
     btnToc.addEventListener('click', function () { toggleToc(); });
+    btnSmall.addEventListener('click', function () { setFs(fsi - 1); });
+    btnBig.addEventListener('click', function () { setFs(fsi + 1); });
+    syncFs();
+    tocGrip();
     btnFull.addEventListener('click', function () { if (fullEl()) exitFull(); else goFull(); });
     waitRetry.addEventListener('click', function () { start(); });
     if (!fullApi()) btnFull.hidden = true;
@@ -416,7 +425,7 @@
   function fontsReady() {
     if (!document.fonts || !document.fonts.load) return Promise.resolve();
     var t = new Promise(function (ok) { setTimeout(ok, 2500); });
-    return Promise.race([Promise.all([document.fonts.load('400 17px Hahmlet'), document.fonts.load('600 17px Hahmlet')]), t]).catch(function () { /* 기본 글꼴로 */ });
+    return Promise.race([Promise.all([document.fonts.load('400 17px MaruBuri'), document.fonts.load('600 17px MaruBuri')]), t]).catch(function () { /* 기본 글꼴로 */ });
   }
   /* 글을 여러 단으로 흘린다. 한 단이 한 쪽이고, 한 화면에 fN쪽(폰 1, 넓은 화면 2)이 보인다 */
   function layoutFlow() {
@@ -430,8 +439,9 @@
       paper.style.width = n * pw + 'px'; paper.style.height = ph + 'px';
       paper.classList.toggle('is-one', n === 1); paperL.hidden = n === 1;
       colW = pw - 2 * mx; G = 2 * mx; P = pw; left = sx + mx; top = sy + mt; colH = ph - mt - mb;
-      fs = Math.max(15, Math.min(19, colW / 27)).toFixed(1) + 'px';   // 한 줄에 스물일고여덟 자
+      fs = (Math.max(15, Math.min(19, colW / 27)) * FS[fsi]).toFixed(1) + 'px';   // 한 줄에 스물일고여덟 자(기본 크기에서)
     } else {
+      fs = (17 * FS[fsi]).toFixed(1) + 'px';
       var m = W >= 480 ? 34 : 24;
       colW = W - 2 * m; G = 2 * m; P = W; left = m; top = 54; colH = Math.max(200, H - top - 50);
     }
@@ -483,7 +493,10 @@
     if (p === cur) return;
     var dir = p > cur ? 1 : -1;
     cur = p;
-    if (!instant) root.classList.remove('is-chrome');
+    if (!instant) {
+      if (mode === 'flow' && root.classList.contains('is-chrome')) chromeHint();
+      root.classList.remove('is-chrome');
+    }
     /* 본문 전체(수백 쪽 너비)를 미끄러뜨리면 폰이 버거워한다. 자리는 단번에 옮기고, 화면 크기의 창만 살짝 움직인다 */
     cols.style.transform = 'translateX(' + (-p * fW) + 'px)';
     if (!instant && !reduce && stage.animate) stage.animate([{ opacity: 0.25, transform: 'translateX(' + (14 * dir) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: EASE });
@@ -520,6 +533,27 @@
         })(k, b);
       }
     }
+  }
+
+  function chromeHint() {
+    try { if (localStorage.getItem('al-chrome-hint')) return; localStorage.setItem('al-chrome-hint', '1'); } catch (e) { return; }
+    if (Al.note) Al.note('화면 가운데를 누르면 메뉴가 다시 나타납니다.', 3600);
+  }
+  function syncFs() { btnSmall.disabled = fsi <= 0; btnBig.disabled = fsi >= FS.length - 1; }
+  function setFs(i) {
+    i = clamp(i, 0, FS.length - 1); if (i === fsi) return;
+    fsi = i; syncFs();
+    try { localStorage.setItem('al-fs', String(FS[fsi])); } catch (e) { /* 이번만 바뀐다 */ }
+    relayout();
+  }
+  /* 폰에서 아래에서 올라온 차례는 손잡이를 끌어내리면 닫힌다 */
+  function tocGrip() {
+    var g = el('div', 'grip'), y0 = null;
+    g.setAttribute('aria-hidden', 'true'); tocNav.insertBefore(g, tocNav.firstChild);
+    g.addEventListener('pointerdown', function (e) { y0 = e.clientY; try { g.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ } });
+    g.addEventListener('pointermove', function (e) { if (y0 == null) return; var d = Math.max(0, e.clientY - y0); tocNav.style.transform = d ? 'translateY(' + d + 'px)' : ''; });
+    g.addEventListener('pointerup', function (e) { if (y0 == null) return; var d = e.clientY - y0; y0 = null; tocNav.style.transform = ''; if (d > 70) { closeToc(); btnToc.focus(); } });
+    g.addEventListener('pointercancel', function () { y0 = null; tocNav.style.transform = ''; });
   }
 
   /* ── 차례 ─────────────────────────────────────────── */

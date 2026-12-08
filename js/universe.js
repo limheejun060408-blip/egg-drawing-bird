@@ -160,10 +160,20 @@
     return [pts[k * 2] + (pts[k * 2 + 2] - pts[k * 2]) * f, pts[k * 2 + 1] + (pts[k * 2 + 3] - pts[k * 2 + 1]) * f];
   }
   /* 연필 선: 굵은 한 줄 위에 살짝 비껴 옅은 한 줄을 겹친다 */
+  /* 양끝(행성 곁)은 옅게 시작해 옅게 끝난다. 다 그어진 선에만 */
+  function fadeInk(pts, n, alpha, fade) {
+    if (!fade || n < 3) return 'rgba(' + CREAM + ',' + alpha.toFixed(3) + ')';
+    var x0 = pts[0], y0 = pts[1], x1 = pts[n * 2 - 2], y1 = pts[n * 2 - 1];
+    if (Math.hypot(x1 - x0, y1 - y0) < 30) return 'rgba(' + CREAM + ',' + alpha.toFixed(3) + ')';
+    var g = ctx.createLinearGradient(x0, y0, x1, y1), c = 'rgba(' + CREAM + ',', a = alpha.toFixed(3), e = (alpha * 0.25).toFixed(3);
+    g.addColorStop(0, c + e + ')'); g.addColorStop(0.14, c + a + ')'); g.addColorStop(0.86, c + a + ')'); g.addColorStop(1, c + e + ')');
+    return g;
+  }
   function pencil(pts, n, frac, alpha, width) {
+    var fade = frac >= 1;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(' + CREAM + ',' + alpha.toFixed(3) + ')'; ctx.lineWidth = width; strokePath(pts, n, frac, 0, 0);
-    ctx.strokeStyle = 'rgba(' + CREAM + ',' + (alpha * 0.45).toFixed(3) + ')'; ctx.lineWidth = width * 0.6; strokePath(pts, n, frac, 0.5, 0.4);
+    ctx.strokeStyle = fadeInk(pts, n, alpha, fade); ctx.lineWidth = width; strokePath(pts, n, frac, 0, 0);
+    ctx.strokeStyle = fadeInk(pts, n, alpha * 0.45, fade); ctx.lineWidth = width * 0.6; strokePath(pts, n, frac, 0.5, 0.4);
   }
 
   /* ── 배치 ─────────────────────────────────────────── */
@@ -277,7 +287,8 @@
     stars = [];
     for (i = 0; i < 300; i++) {
       layer = i < 170 ? 0 : i < 260 ? 1 : 2;
-      stars.push({ x: rnd(), y: rnd(), s: layer === 0 ? 0.7 + rnd() * 0.5 : layer === 1 ? 1 + rnd() * 0.7 : 1.5 + rnd() * 0.9, a: 0.16 + rnd() * (layer === 2 ? 0.5 : 0.34), par: [0.03, 0.07, 0.14][layer], tw: rnd() < 0.16 ? 0.4 + rnd() * 1.2 : 0, ph: rnd() * 6.28, warm: rnd() < 0.12, lilac: rnd() < 0.14 });
+      var c = rnd(), col = c < 0.1 ? '226,208,255' : c < 0.42 ? '255,244,220' : c < 0.74 ? '246,247,251' : c < 0.9 ? '207,224,255' : '245,216,158';
+      stars.push({ x: rnd(), y: rnd(), s: layer === 0 ? 0.7 + rnd() * 0.5 : layer === 1 ? 1 + rnd() * 0.7 : 1.5 + rnd() * 0.9, a: 0.16 + rnd() * (layer === 2 ? 0.5 : 0.34), par: [0.03, 0.07, 0.14][layer], tw: rnd() < 0.16 ? 0.25 + rnd() * 0.7 : 0, ph: rnd() * 6.28, col: col });
     }
     if (!nebula) nebula = makeNebula();
   }
@@ -327,8 +338,8 @@
     for (i = 0; i < stars.length; i++) {
       s = stars[i];
       bx = ((s.x * T - (cam.x * 6 + rx) * s.par) % T + T) % T; by = ((s.y * T - (cam.y * 6 - ry) * s.par) % T + T) % T;
-      a = s.a * (s.tw && !RM ? 0.7 + 0.3 * Math.sin(t * s.tw + s.ph) : 1);
-      ctx.fillStyle = s.warm ? 'rgba(255,214,170,' + a.toFixed(3) + ')' : s.lilac ? 'rgba(226,208,255,' + a.toFixed(3) + ')' : 'rgba(' + CREAM + ',' + a.toFixed(3) + ')';
+      a = s.a * (s.tw && !RM ? 0.68 + 0.32 * (0.62 * Math.sin(t * s.tw + s.ph) + 0.38 * Math.sin(t * s.tw * 2.37 + s.ph * 1.7)) : 1);
+      ctx.fillStyle = 'rgba(' + s.col + ',' + a.toFixed(3) + ')';
       for (x = bx - T; x < W; x += T) for (y = by - T; y < H; y += T) {
         if (x < -3 || y < -3) continue;
         if (s.s < 1.5) ctx.fillRect(x, y, s.s, s.s);
@@ -362,7 +373,7 @@
     }
   }
   function drawStar(n, t) {
-    var fl = (RM ? 1 : 1 + 0.035 * Math.sin(t * 1.3) + 0.02 * Math.sin(t * 3.7 + 1)) * (1 + starFlash * 0.45), g, x = n.px, y = n.py, s = n.ps, R = STAR_R * s;
+    var fl = (RM ? 1 : 1 + 0.032 * Math.sin(t * 0.9) + 0.012 * Math.sin(t * 0.37 + 1)) * (1 + starFlash * 0.45), g, x = n.px, y = n.py, s = n.ps, R = STAR_R * s;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     /* 둘레의 빛: 2026-12-08 비추는 넓이를 줄이고(반지름 190→135, 2.5R→2.15R) 10% 옅게 */
     g = ctx.createRadialGradient(x, y, 0, x, y, 135 * fl * s);
@@ -550,8 +561,8 @@
       q = pointOn(TB, cnt, u);
       var al = Math.sin(Math.PI * u) * (0.25 + 0.6 * n.progress) * f, w = Math.pow(s, 0.5);
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255,226,176,' + (al * 0.1).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(q[0], q[1], 3 * w, 0, 6.2832); ctx.fill();
-      ctx.fillStyle = 'rgba(255,240,208,' + (al * 0.9).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(q[0], q[1], 1.15 * w, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = 'rgba(236,214,170,' + (al * 0.1).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(q[0], q[1], 3 * w, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = 'rgba(246,232,204,' + (al * 0.85).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(q[0], q[1], 1.15 * w, 0, 6.2832); ctx.fill();
       ctx.restore();
     }
   }

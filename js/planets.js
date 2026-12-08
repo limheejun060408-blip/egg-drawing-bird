@@ -2,6 +2,7 @@
    관계 네 가지를 네 종의 행성 표면으로 굽는다. 빛깔만이 아니라 무늬로도 구분되게 한다. */
 (function () {
   'use strict';
+  var RM_P = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var Al = window.Al;
   var P = (Al.planets = {});
 
@@ -201,7 +202,9 @@
       sd[i] = 10; sd[i + 1] = 9; sd[i + 2] = 8; sd[i + 3] = (1 - lit) * a * 255;
       rim = Math.pow(1 - z, 2.4) * sm(-0.05, 0.55, lam) * 0.6;
       spec = Math.pow(Math.max(0, u * hx + z * hz), 26) * 0.26;
-      gd[i] = 255; gd[i + 1] = 238; gd[i + 2] = 212; gd[i + 3] = clamp01(rim + spec) * a * 255;
+      var back = Math.pow(1 - z, 5) * sm(0.1, -0.6, lam) * 0.22;   /* 빛 반대쪽 가장자리에 걸린 얇은 대기 빛 */
+      var t = rim + spec + back, w = t > 0 ? back / t : 0;
+      gd[i] = 255 - 47 * w; gd[i + 1] = 238 - 14 * w; gd[i + 2] = 212 + 43 * w; gd[i + 3] = clamp01(t) * a * 255;
     }
     sh.getContext('2d').putImageData(si, 0, 0); gl.getContext('2d').putImageData(gi, 0, 0);
     return { shade: sh, glow: gl };
@@ -312,16 +315,30 @@
 
   /* 감상을 남긴 행성의 고리. front가 참이면 행성 앞을 지나는 아래쪽 절반 */
   var RING_BANDS = [[1.42, 0.07, 0.5], [1.58, 0.11, 0.85], [1.76, 0.05, 0.6], [1.9, 0.07, 0.4]];
+  var RING_DUST = [];
+  (function () { for (var k = 0; k < 22; k++) { var h = Math.sin(k * 91.7 + 3.1) * 43758.5; h -= Math.floor(h); var h2 = Math.sin(k * 37.3 + 9.4) * 24634.6; h2 -= Math.floor(h2); RING_DUST.push([h * 6.2832, 1.4 + h2 * 0.52, 0.6 + h2 * 2.2]); } })();
   P.ring = function (ctx, x, y, r, front, alpha) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(-0.34);
-    var i, b;
+    var i, b, d, a0 = front ? 0 : Math.PI, a1 = front ? Math.PI : 6.2832, t = RM_P ? 0 : performance.now() / 1000;
     for (i = 0; i < RING_BANDS.length; i++) {
       b = RING_BANDS[i];
       ctx.beginPath();
-      ctx.ellipse(0, 0, r * b[0], r * b[0] * 0.3, 0, front ? 0 : Math.PI, front ? Math.PI : 6.2832);
+      ctx.ellipse(0, 0, r * b[0], r * b[0] * 0.3, 0, a0, a1);
       ctx.lineWidth = r * b[1];
       ctx.strokeStyle = 'rgba(232,214,172,' + (b[2] * alpha).toFixed(3) + ')';
       ctx.stroke();
+      /* 띠마다 얇은 안쪽 띠를 하나 더 겹쳐 두 겹으로 비치게 */
+      ctx.lineWidth = Math.max(0.5, r * b[1] * 0.28);
+      ctx.strokeStyle = 'rgba(250,240,214,' + (b[2] * alpha * 0.45).toFixed(3) + ')';
+      ctx.stroke();
+    }
+    /* 고리 속 작은 알갱이들이 느리게 반짝인다 */
+    if (r > 9) for (i = 0; i < RING_DUST.length; i++) {
+      d = RING_DUST[i]; var ang = d[0] + t * 0.05, s = Math.sin(ang);
+      if (front ? s < 0 : s >= 0) continue;
+      var tw = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * d[2] + i), 3);
+      ctx.fillStyle = 'rgba(255,248,230,' + (0.55 * alpha * tw).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(Math.cos(ang) * r * d[1], s * r * d[1] * 0.3, Math.max(0.5, r * 0.022), 0, 6.2832); ctx.fill();
     }
     ctx.restore();
   };
