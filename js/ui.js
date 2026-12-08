@@ -96,7 +96,14 @@
         pa.appendChild(acc);
       }
       back.addEventListener('click', function () {
-        var name = n.name, id = n.id; busy(back, true);
+        var name = n.name, id = n.id;
+        /* 되돌릴 수 없으니 한 번 더 묻는다. 몇 초 안에 다시 누르지 않으면 원래대로 */
+        if (!back.dataset.sure) {
+          back.dataset.sure = '1'; back.textContent = '한 번 더 누르면 거둡니다';
+          setTimeout(function () { if (back.isConnected && !back.disabled) { delete back.dataset.sure; back.textContent = '초대 거두기'; } }, 4000);
+          return;
+        }
+        busy(back, true);
         S.revokeInvite(id).then(function () {
           U.removePending(id); card.hidden = true; cardId = null; note(name + ' 님에게 쓴 초대를 거두었습니다.');
         }, function (e) { busy(back, false); note(S.message(e)); });
@@ -111,9 +118,11 @@
     if (canSee) {
       var q = el('blockquote');
       if (n.review.kind === 'link') {
-        var a = el('a', 'review-link'); a.href = n.review.url || '#'; a.rel = 'noopener noreferrer'; if (/^https?:/.test(a.href)) a.target = '_blank';
+        /* 다른 사람이 적은 주소다. http(s)가 아니면(javascript: 등) 링크로 만들지 않는다 */
+        var safe = /^https?:\/\//i.test(n.review.url || '') ? n.review.url : '#';
+        var a = el('a', 'review-link'); a.href = safe; a.rel = 'noopener noreferrer'; if (safe !== '#') a.target = '_blank';
         a.appendChild(el('span', null, n.review.text)); a.insertAdjacentHTML('beforeend', ICON_OUT); q.appendChild(a);
-        if (n.review.url === '#') a.addEventListener('click', function (e) { e.preventDefault(); note('시연용 감상이라 이어진 글이 없습니다.'); });
+        if (safe === '#') a.addEventListener('click', function (e) { e.preventDefault(); note(S.demo ? '시연용 감상이라 이어진 글이 없습니다.' : '이 감상에는 열 수 있는 주소가 없습니다.'); });
       } else q.textContent = n.review.text;
       card.appendChild(q);
       if (!n.review.open) card.appendChild(el('p', 'muted', isMe ? '지은이에게만 보입니다.' : '지은이에게만 남긴 감상입니다.'));
@@ -161,6 +170,8 @@
       else ta.value = n.review.text;
     }
     f.appendChild(l1); f.appendChild(l2); f.appendChild(fs); f.appendChild(err); f.appendChild(acts);
+    var start = ta.value + '|' + url.value;
+    f.addEventListener('input', function () { f.dataset.dirty = ta.value + '|' + url.value !== start ? '1' : ''; });
     no.addEventListener('click', function () { reviewOpen = false; renderCard(n); });
     f.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -554,7 +565,12 @@
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || Al.reader.isOpen) return;
-    if (!pin.hidden) closePin(); else if (!sheet.hidden) closeInvite(); else if (!card.hidden) closeCard();
+    var rf = card.querySelector('.review-form');
+    if (!pin.hidden) closePin(); else if (!sheet.hidden) closeInvite();
+    else if (!card.hidden) {
+      if (rf && rf.dataset.dirty) { note('쓰던 감상이 있습니다. 그만두려면 ‘그만두기’를 눌러 주십시오.'); return; }
+      closeCard();
+    }
   });
   window.addEventListener('resize', function () { if (!sheet.hidden) { var o = sheetOffset(); U.setOffset(o[0], o[1], 0); } });
   window.addEventListener('hashchange', function () { if (/[#&]k=/.test(location.hash)) location.reload(); });

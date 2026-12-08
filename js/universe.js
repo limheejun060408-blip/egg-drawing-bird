@@ -21,6 +21,7 @@
   var solid = true;           // 입체로 보는 중인가
   try { solid = localStorage.getItem('al-view') !== 'flat'; } catch (e) { /* 저장소가 막혀 있으면 입체 */ }
   var spin = null, idleAt = 0, lastNow = 0, held = 0;
+  var zoom = null;   /* 확대·축소 단추: { g: 목표 배율의 로그, v: 속도 } */
 
   /* ── 작은 도구들 ──────────────────────────────────── */
   function hash(n) { var s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -230,7 +231,7 @@
   function sizeOf(n) { if (n.id !== 'author') n.r = Math.min(24, 15 + 2.6 * Math.sqrt(n.children.length)); }
 
   /* ── 카메라 ───────────────────────────────────────── */
-  function stopCam() { if (camAnim) { camAnim.dead = true; camAnim = null; } }
+  function stopCam() { if (camAnim) { camAnim.dead = true; camAnim = null; } zoom = null; }
   function camTo(x, y, z, k, dur, ease, ox, oy) {
     stopCam();
     var x0 = cam.x, y0 = cam.y, z0 = cam.z, k0 = cam.k, ox0 = cam.ox, oy0 = cam.oy;
@@ -658,9 +659,10 @@
       cam.yaw += spin.vy * dt; cam.pitch = clamp(cam.pitch + spin.vp * dt, -PITCH_MAX, PITCH_MAX);
       f = Math.exp(-dt / 300); spin.vy *= f; spin.vp *= f;
       if (Math.abs(spin.vy) + Math.abs(spin.vp) < 0.00002) spin = null;
-    } else if (solid && !RM && !held && !camAnim && !viewAnim && !selectedId && now - idleAt > 4000) {
+    } else if (solid && !RM && !held && !camAnim && !viewAnim && !zoom && !selectedId && now - idleAt > 4000) {
       idleTurn(dt * 0.00003);   /* 가만히 두면 우주가 아주 천천히 돈다 */
     }
+    if (zoom) stepZoom(dt);
     draw(now / 1000);
     if (U.onFrame) U.onFrame();
   }
@@ -673,6 +675,14 @@
     if (!anchor) return;
     var vx = star.x - cam.x, vy = star.y - cam.y, c = Math.cos(da), sn = Math.sin(da);
     cam.x = star.x - (vx * c + vy * sn); cam.y = star.y - (-vx * sn + vy * c);
+  }
+  /* 배율이 목표로 스프링처럼 따라간다(로그 눈금). 천천히 출발해 부드럽게 멈추고, 연달아 누르면 속도를 이어받는다 */
+  function stepZoom(dt) {
+    var W2 = 15, h, x = Math.log(cam.k), steps = Math.ceil(dt / 4), i;
+    h = dt / 1000 / steps;
+    for (i = 0; i < steps; i++) { zoom.v += (W2 * W2 * (zoom.g - x) - 2 * W2 * zoom.v) * h; x += zoom.v * h; }
+    cam.k = Math.exp(x);
+    if (Math.abs(zoom.g - x) < 0.0015 && Math.abs(zoom.v) < 0.01) { cam.k = Math.exp(zoom.g); zoom = null; }
   }
   function resize() {
     DPR = Math.min(2.5, window.devicePixelRatio || 1); W = window.innerWidth; H = window.innerHeight;
@@ -758,7 +768,7 @@
       }
       else if (k === '+' || k === '=') U.zoomBy(1.3); else if (k === '-' || k === '_') U.zoomBy(1 / 1.3);
       else if (k === 'Home' || k === '0') U.home(); else used = false;
-      if (used) { e.preventDefault(); stopCam(); }
+      if (used) { e.preventDefault(); if (k !== '+' && k !== '=' && k !== '-' && k !== '_') stopCam(); }
     });
     window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', function () {
@@ -798,7 +808,11 @@
   };
   U.select = function (id, fromUser) { selectedId = id; if (U.onSelect) U.onSelect(id ? U.node(id) : null, !!fromUser); };
   U.zoomBy = function (f) {
-    camTo(cam.x, cam.y, cam.z, clamp(cam.k * f, K_MIN, K_MAX), 320, easeOut);
+    var g = Math.log(clamp((zoom ? Math.exp(zoom.g) : cam.k) * f, K_MIN, K_MAX)), v = zoom ? zoom.v : 0;
+    if (camAnim) { camAnim.dead = true; camAnim = null; }
+    idleAt = performance.now(); spin = null;
+    if (RM) { cam.k = Math.exp(g); zoom = null; return; }
+    zoom = { g: g, v: v };
   };
   /* 내 자리로: 언제든 내 행성이 가운데 */
   U.home = function (dur, focus) {
