@@ -348,16 +348,17 @@
   /* 스스로 빛나는 알 하나. R은 높이의 절반. 왼쪽 위에서 보는 듯한 둥근 빛, 아래쪽은 조금 더 짙게 */
   P.egg = function (ctx, x, y, R) {
     var g = ctx.createRadialGradient(x - R * 0.24, y - R * 0.36, 0, x + R * 0.04, y + R * 0.08, R * 1.18);
-    g.addColorStop(0, '#fff8ea'); g.addColorStop(0.32, '#f9e6bf'); g.addColorStop(0.66, '#efc483'); g.addColorStop(0.9, '#dd9f58'); g.addColorStop(1, '#c9853f');
+    /* 처음보다 10% 어둡게(2026-12-08) */
+    g.addColorStop(0, '#e6dfd3'); g.addColorStop(0.32, '#e0cfac'); g.addColorStop(0.66, '#d7b076'); g.addColorStop(0.9, '#c78f4f'); g.addColorStop(1, '#b57839');
     eggPath(ctx, x, y, R); ctx.fillStyle = g; ctx.fill();
     /* 껍데기의 매끈한 윤 */
     g = ctx.createRadialGradient(x - R * 0.26, y - R * 0.46, 0, x - R * 0.26, y - R * 0.46, R * 0.34);
-    g.addColorStop(0, 'rgba(255,255,250,0.75)'); g.addColorStop(1, 'rgba(255,255,250,0)');
+    g.addColorStop(0, 'rgba(230,230,225,0.75)'); g.addColorStop(1, 'rgba(230,230,225,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x - R * 0.26, y - R * 0.46, R * 0.26, R * 0.34, -0.45, 0, 6.2832); ctx.fill();
     /* 아래쪽 가장자리에 도는 따뜻한 빛 */
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     g = ctx.createLinearGradient(x, y + R * 0.2, x + R * 0.3, y + R);
-    g.addColorStop(0, 'rgba(255,170,90,0)'); g.addColorStop(1, 'rgba(255,170,90,0.28)');
+    g.addColorStop(0, 'rgba(255,170,90,0)'); g.addColorStop(1, 'rgba(255,170,90,0.25)');
     eggPath(ctx, x, y, R); ctx.lineWidth = Math.max(1, R * 0.08); ctx.strokeStyle = g; ctx.stroke();
     ctx.restore();
   };
@@ -368,7 +369,7 @@
     cv.width = cv.height = Math.round(size * dpr);
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, size, size);
     g = ctx.createRadialGradient(c, c, r * 0.5, c, c, c);
-    g.addColorStop(0, 'rgba(255,214,150,0.55)'); g.addColorStop(0.45, 'rgba(255,186,110,0.18)'); g.addColorStop(1, 'rgba(255,170,90,0)');
+    g.addColorStop(0, 'rgba(255,214,150,0.5)'); g.addColorStop(0.45, 'rgba(255,186,110,0.16)'); g.addColorStop(1, 'rgba(255,170,90,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c, c, c, 0, 6.2832); ctx.fill();
     P.egg(ctx, c, c, r);
   };

@@ -317,8 +317,9 @@
   function drawSky(t, st) {
     ctx.fillStyle = INK; ctx.fillRect(0, 0, W, H);
     drawNebula();
-    var px = st.px, py = st.py, rad = Math.max(380, 560 * st.ps), g = ctx.createRadialGradient(px, py, 0, px, py, rad);
-    g.addColorStop(0, 'rgba(255,196,128,0.085)'); g.addColorStop(0.45, 'rgba(255,170,110,0.025)'); g.addColorStop(1, 'rgba(255,170,110,0)');
+    /* 알이 비추는 넓은 빛. 2026-12-08 반지름을 30% 줄이고 10% 옅게 */
+    var px = st.px, py = st.py, rad = Math.max(270, 390 * st.ps), g = ctx.createRadialGradient(px, py, 0, px, py, rad);
+    g.addColorStop(0, 'rgba(255,196,128,0.077)'); g.addColorStop(0.45, 'rgba(255,170,110,0.022)'); g.addColorStop(1, 'rgba(255,170,110,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     /* 먼 별들은 걸음에도, 고개를 돌리는 데에도 조금씩 따라 움직인다 */
     var T = 1000, i, s, bx, by, x, y, a, rx = cam.yaw * 2600, ry = cam.pitch * 2600;
@@ -362,12 +363,13 @@
   function drawStar(n, t) {
     var fl = (RM ? 1 : 1 + 0.035 * Math.sin(t * 1.3) + 0.02 * Math.sin(t * 3.7 + 1)) * (1 + starFlash * 0.45), g, x = n.px, y = n.py, s = n.ps, R = STAR_R * s;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    g = ctx.createRadialGradient(x, y, 0, x, y, 190 * fl * s);
-    g.addColorStop(0, 'rgba(255,186,110,' + (0.21 + starFlash * 0.3).toFixed(3) + ')'); g.addColorStop(0.3, 'rgba(255,160,90,0.06)'); g.addColorStop(1, 'rgba(255,150,80,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 190 * fl * s, 0, 6.2832); ctx.fill();
-    g = ctx.createRadialGradient(x, y, R * 0.5, x, y, R * 2.5 * fl);
-    g.addColorStop(0, 'rgba(255,220,160,0.6)'); g.addColorStop(0.42, 'rgba(255,186,110,0.19)'); g.addColorStop(1, 'rgba(255,170,90,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R * 2.5 * fl, 0, 6.2832); ctx.fill();
+    /* 둘레의 빛: 2026-12-08 비추는 넓이를 줄이고(반지름 190→135, 2.5R→2.15R) 10% 옅게 */
+    g = ctx.createRadialGradient(x, y, 0, x, y, 135 * fl * s);
+    g.addColorStop(0, 'rgba(255,186,110,' + (0.19 + starFlash * 0.3).toFixed(3) + ')'); g.addColorStop(0.3, 'rgba(255,160,90,0.054)'); g.addColorStop(1, 'rgba(255,150,80,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 135 * fl * s, 0, 6.2832); ctx.fill();
+    g = ctx.createRadialGradient(x, y, R * 0.5, x, y, R * 2.15 * fl);
+    g.addColorStop(0, 'rgba(255,220,160,0.54)'); g.addColorStop(0.42, 'rgba(255,186,110,0.17)'); g.addColorStop(1, 'rgba(255,170,90,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R * 2.15 * fl, 0, 6.2832); ctx.fill();
     ctx.restore();
     P.egg(ctx, x, y, EGG_H * s);
   }
@@ -657,10 +659,20 @@
       f = Math.exp(-dt / 300); spin.vy *= f; spin.vp *= f;
       if (Math.abs(spin.vy) + Math.abs(spin.vp) < 0.00002) spin = null;
     } else if (solid && !RM && !held && !camAnim && !viewAnim && !selectedId && now - idleAt > 4000) {
-      cam.yaw += dt * 0.00003;   /* 가만히 두면 우주가 아주 천천히 돈다 */
+      idleTurn(dt * 0.00003);   /* 가만히 두면 우주가 아주 천천히 돈다 */
     }
     draw(now / 1000);
     if (U.onFrame) U.onFrame();
+  }
+  /* 가만히 둘 때 도는 중심. 내 행성을 보고 있으면 내 행성을 두고 돌아(가운데 알도 함께 떠간다),
+     그 밖에는(초대장 화면, 지은이, 다른 곳을 보는 중) 화면에 보이는 가운데 알을 두고 돌아 알은 제자리에 있다 */
+  function idleTurn(da) {
+    var me = byId[meId], star = byId.author, onMe = me && me.id !== 'author' && Math.hypot(cam.x - me.x, cam.y - me.y) < 40;
+    var anchor = !onMe && star && star.vis && star.px > 0 && star.px < W && star.py > 0 && star.py < H;
+    cam.yaw += da;
+    if (!anchor) return;
+    var vx = star.x - cam.x, vy = star.y - cam.y, c = Math.cos(da), sn = Math.sin(da);
+    cam.x = star.x - (vx * c + vy * sn); cam.y = star.y - (-vx * sn + vy * c);
   }
   function resize() {
     DPR = Math.min(2.5, window.devicePixelRatio || 1); W = window.innerWidth; H = window.innerHeight;
