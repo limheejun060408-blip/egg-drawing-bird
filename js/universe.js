@@ -280,7 +280,7 @@
     }
     if (!nebula) nebula = makeNebula();
   }
-  /* 아주 멀리 은은하게 깔린 보라 성운. 한 번만 구워 두고, 별보다 더 느리게 따라 움직인다 */
+  /* 은하 훨씬 뒤에 깔린 보라 성운. 한 번만 구워 두고, 지도를 옮기거나 돌리거나 당겨도 화면에서 제자리에 있다 */
   var nebula = null;
   function makeNebula() {
     var N = 288, c = document.createElement('canvas'); c.width = c.height = N;
@@ -302,17 +302,16 @@
       var t = sm(0.34, 0.78, dn) * (0.35 + 0.65 * band) * (1 - 0.55 * lane);
       var k = (j * N + i) * 4, w = t * t;
       d[k] = 64 + 130 * w; d[k + 1] = 38 + 92 * w; d[k + 2] = 104 + 130 * w;
-      d[k + 3] = 255 * (0.02 + 0.15 * t);
+      d[k + 3] = 255 * 1.1 * (0.02 + 0.15 * t);   // 처음보다 10% 진하게
     }
     g.putImageData(img, 0, 0);
     return c;
   }
   function drawNebula() {
     if (!nebula) return;
-    var D = Math.max(W, H) * 1.7, m = (D - Math.max(W, H)) / 2;
-    var ox = clamp(-(cam.x * 6 + cam.yaw * 2600) * 0.012, -m * 0.9, m * 0.9), oy = clamp(-(cam.y * 6 - cam.pitch * 2600) * 0.012, -m * 0.9, m * 0.9);
+    var D = Math.max(W, H) * 1.7;
     ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(nebula, (W - D) / 2 + ox, (H - D) / 2 + oy, D, D);
+    ctx.drawImage(nebula, (W - D) / 2, (H - D) / 2, D, D);
     ctx.restore();
   }
   function drawSky(t, st) {
