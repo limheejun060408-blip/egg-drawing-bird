@@ -217,7 +217,7 @@
   function makeNode(spec) {
     var p = byId[spec.parent], n = {
       id: spec.id, name: spec.name, parent: spec.parent || null, rel: spec.rel || null,
-      progress: spec.progress || 0, review: spec.review || null, children: [],
+      progress: spec.progress || 0, review: spec.review || null, mark: spec.mark || null, children: [],
       x: 0, y: 0, z: 0, depth: p ? p.depth + 1 : 0, appear: 1, draw: 1, egg: 0, flash: 0, path: null
     };
     n.seed = 0; for (var i = 0; i < n.id.length; i++) n.seed = (n.seed * 31 + n.id.charCodeAt(i)) % 9973;
@@ -533,12 +533,27 @@
     P.halo(ctx, n.rel, x, y, r * (2.5 + 1.3 * n.progress + lit * 1.2), f * Math.min(1, 0.05 + 0.5 * n.progress * n.progress + fl * 0.7));
     if (n.review) P.ring(ctx, x, y, r, false, br);
     P.paint(ctx, n.rel, n.variant, x, y, r, ang, br, lz);
+    if (n.mark === 'heart') drawHeart(x, y, r, ang, f);
     if (n.review) P.ring(ctx, x, y, r, true, br);
     if (n.id === selectedId || n.id === hoverId) {
       ctx.strokeStyle = 'rgba(' + CREAM + ',' + (n.id === selectedId ? 0.85 : 0.4) + ')'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(x, y, r + 4.5 + (n.review ? r * 0.95 : 0), 0, 6.2832); ctx.stroke();
     }
     if (n.id === meId) drawEgg(n);
+  }
+  /* 표시가 있는 행성: 가까이 다가가야 빛 드는 쪽 표면에 작은 하트가 보인다 */
+  function drawHeart(x, y, r, ang, f) {
+    var k = clamp((r - 30) / 22, 0, 1); if (k <= 0) return;
+    var h = r * 0.15, cx = x + Math.cos(ang) * r * 0.38, cy = y + Math.sin(ang) * r * 0.38 - h * 0.1;
+    ctx.save(); ctx.globalAlpha *= k * f;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + h * 0.62);
+    ctx.bezierCurveTo(cx - h * 1.05, cy - h * 0.05, cx - h * 0.5, cy - h * 0.9, cx, cy - h * 0.32);
+    ctx.bezierCurveTo(cx + h * 0.5, cy - h * 0.9, cx + h * 1.05, cy - h * 0.05, cx, cy + h * 0.62);
+    ctx.shadowColor = 'rgba(255,170,160,.55)'; ctx.shadowBlur = h * 0.9;
+    ctx.fillStyle = 'rgba(255,128,120,.88)'; ctx.fill();
+    ctx.shadowBlur = 0; ctx.lineWidth = Math.max(0.8, h * 0.09); ctx.strokeStyle = 'rgba(255,236,226,.7)'; ctx.stroke();
+    ctx.restore();
   }
   /* ── 알에서 나온 새 ────────────────────────────────
      손그림 갈매기 한 마리. 날갯짓을 하며 내 알에서 가운데 알까지 활처럼 날아간다. 부리 자리에 산호색 한 점 */

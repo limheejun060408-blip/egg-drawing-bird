@@ -25,6 +25,8 @@ create table if not exists al.members (
 );
 -- 읽던 자리(인쇄본 쪽 번호, 0부터)
 alter table al.members add column if not exists place smallint not null default 0;
+-- 행성 표시. 지은이가 데이터베이스에서 직접 붙인다(사이트에서는 바꿀 수 없다)
+alter table al.members add column if not exists mark text check (mark is null or mark in ('heart'));
 create unique index if not exists members_one_author on al.members (is_author) where is_author;
 create index if not exists members_parent on al.members (parent_id);
 
@@ -89,6 +91,7 @@ begin
       select jsonb_agg(jsonb_build_object(
                'id', m.id, 'name', m.name, 'parent', m.parent_id, 'rel', m.rel, 'progress', m.progress,
                'pending', m.joined_at is null,
+               'mark', m.mark,
                'review', case
                  when r.member_id is null then null
                  when r.is_public or m.id = me.id or me.is_author

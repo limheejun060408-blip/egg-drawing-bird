@@ -66,7 +66,7 @@
     var present = { author: true }, people = [], pendings = [];
     (j.people || []).forEach(function (p) {
       if (p.pending) { pendings.push({ id: p.id, name: p.name, rel: p.rel }); return; }
-      var o = { id: map(p.id), name: p.name, parent: map(p.parent), rel: p.rel, progress: p.progress || 0, review: toReview(p.review) };
+      var o = { id: map(p.id), name: p.name, parent: map(p.parent), rel: p.rel, progress: p.progress || 0, review: toReview(p.review), mark: p.mark === 'heart' ? 'heart' : null };
       if (!present[o.parent]) return;   // 숨겨진 사람 아래로 이어진 가지는 그리지 않는다
       present[o.id] = true; people.push(o);
     });
