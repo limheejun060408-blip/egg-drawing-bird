@@ -276,11 +276,48 @@
     stars = [];
     for (i = 0; i < 300; i++) {
       layer = i < 170 ? 0 : i < 260 ? 1 : 2;
-      stars.push({ x: rnd(), y: rnd(), s: layer === 0 ? 0.7 + rnd() * 0.5 : layer === 1 ? 1 + rnd() * 0.7 : 1.5 + rnd() * 0.9, a: 0.16 + rnd() * (layer === 2 ? 0.5 : 0.34), par: [0.03, 0.07, 0.14][layer], tw: rnd() < 0.16 ? 0.4 + rnd() * 1.2 : 0, ph: rnd() * 6.28, warm: rnd() < 0.12 });
+      stars.push({ x: rnd(), y: rnd(), s: layer === 0 ? 0.7 + rnd() * 0.5 : layer === 1 ? 1 + rnd() * 0.7 : 1.5 + rnd() * 0.9, a: 0.16 + rnd() * (layer === 2 ? 0.5 : 0.34), par: [0.03, 0.07, 0.14][layer], tw: rnd() < 0.16 ? 0.4 + rnd() * 1.2 : 0, ph: rnd() * 6.28, warm: rnd() < 0.12, lilac: rnd() < 0.14 });
     }
+    if (!nebula) nebula = makeNebula();
+  }
+  /* 아주 멀리 은은하게 깔린 보라 성운. 한 번만 구워 두고, 별보다 더 느리게 따라 움직인다 */
+  var nebula = null;
+  function makeNebula() {
+    var N = 288, c = document.createElement('canvas'); c.width = c.height = N;
+    var g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data, rnd = Al.rng(41), G = 64, grid = new Float32Array(G * G), i, j;
+    for (i = 0; i < G * G; i++) grid[i] = rnd();
+    function vn(x, y) {
+      var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      var a = grid[((yi & 63) * G) + (xi & 63)], b = grid[((yi & 63) * G) + ((xi + 1) & 63)], c2 = grid[(((yi + 1) & 63) * G) + (xi & 63)], e = grid[(((yi + 1) & 63) * G) + ((xi + 1) & 63)];
+      return a + (b - a) * u + (c2 - a) * v + (a - b - c2 + e) * u * v;
+    }
+    function fbm(x, y) { var t = 0, amp = 0.5, f = 1; for (var o = 0; o < 5; o++) { t += amp * vn(x * f, y * f); f *= 2.03; amp *= 0.5; } return t / 0.97; }
+    function sm(a, b, x) { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
+    for (j = 0; j < N; j++) for (i = 0; i < N; i++) {
+      var x = i / N * 4.2, y = j / N * 4.2;
+      var wx = fbm(x + 3.1, y + 7.7), wy = fbm(x + 11.3, y + 1.9);          // 구름이 휘어 흐르도록 비튼다
+      var dn = fbm(x + 1.6 * wx, y + 1.6 * wy);
+      var band = Math.exp(-Math.pow((j / N - 0.5) - (i / N - 0.5) * 0.55, 2) / 0.07);   // 비스듬한 띠 하나
+      var lane = sm(0.56, 0.72, fbm(x * 2.2 + 5, y * 2.2 + 9));               // 어두운 먼지 줄기
+      var t = sm(0.34, 0.78, dn) * (0.35 + 0.65 * band) * (1 - 0.55 * lane);
+      var k = (j * N + i) * 4, w = t * t;
+      d[k] = 64 + 130 * w; d[k + 1] = 38 + 92 * w; d[k + 2] = 104 + 130 * w;
+      d[k + 3] = 255 * (0.02 + 0.15 * t);
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+  function drawNebula() {
+    if (!nebula) return;
+    var D = Math.max(W, H) * 1.7, m = (D - Math.max(W, H)) / 2;
+    var ox = clamp(-(cam.x * 6 + cam.yaw * 2600) * 0.012, -m * 0.9, m * 0.9), oy = clamp(-(cam.y * 6 - cam.pitch * 2600) * 0.012, -m * 0.9, m * 0.9);
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(nebula, (W - D) / 2 + ox, (H - D) / 2 + oy, D, D);
+    ctx.restore();
   }
   function drawSky(t, st) {
     ctx.fillStyle = INK; ctx.fillRect(0, 0, W, H);
+    drawNebula();
     var px = st.px, py = st.py, rad = Math.max(380, 560 * st.ps), g = ctx.createRadialGradient(px, py, 0, px, py, rad);
     g.addColorStop(0, 'rgba(255,196,128,0.085)'); g.addColorStop(0.45, 'rgba(255,170,110,0.025)'); g.addColorStop(1, 'rgba(255,170,110,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -290,7 +327,7 @@
       s = stars[i];
       bx = ((s.x * T - (cam.x * 6 + rx) * s.par) % T + T) % T; by = ((s.y * T - (cam.y * 6 - ry) * s.par) % T + T) % T;
       a = s.a * (s.tw && !RM ? 0.7 + 0.3 * Math.sin(t * s.tw + s.ph) : 1);
-      ctx.fillStyle = s.warm ? 'rgba(255,214,170,' + a.toFixed(3) + ')' : 'rgba(' + CREAM + ',' + a.toFixed(3) + ')';
+      ctx.fillStyle = s.warm ? 'rgba(255,214,170,' + a.toFixed(3) + ')' : s.lilac ? 'rgba(226,208,255,' + a.toFixed(3) + ')' : 'rgba(' + CREAM + ',' + a.toFixed(3) + ')';
       for (x = bx - T; x < W; x += T) for (y = by - T; y < H; y += T) {
         if (x < -3 || y < -3) continue;
         if (s.s < 1.5) ctx.fillRect(x, y, s.s, s.s);
@@ -417,7 +454,6 @@
       s = n.r * n.ps * (n.id === meId ? EGG * 0.8 : 1);
       discs.push(n.px, n.py, s * (n.review ? 1.85 : 1), s, n.pd);
     }
-    if (star.vis) { w = textW(star.name, 14, 650); taken.push(star.px - w / 2 - PAD, star.py + EGG_H * star.ps + 7 - PAD, star.px + w / 2 + PAD, star.py + EGG_H * star.ps + 7 + 18 + PAD); }
     for (i = 0; i < nodes.length; i++) {
       n = nodes[i]; if (n.id === 'author') continue;
       if (!(n.appear >= 0.95 && onScreen(n, 120))) { n.lv = 0; n.lb = 0; continue; }
@@ -486,7 +522,6 @@
         if (n !== ghost) label('아직 열지 않음', n.px, n.ly + 17, 11, 0.6 * lv, 500);
       } else label(n.name, n.px, n.ly, n.lsz, (n.lb || 0) * (n.lv || 0), n.lwt);
     }
-    if (star.vis) label(star.name, star.px, star.py + EGG_H * star.ps + 7, 14, 1, 650);
     if (bird) drawBird(t);   /* 날아가는 새는 이름보다도 위 */
   }
   function drawEdge(n, t) {
