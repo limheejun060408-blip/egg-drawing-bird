@@ -404,6 +404,9 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .r-cols ::selection { background: rgba(240, 138, 115, .45); color: inherit; }
 .r-cols p, .r-cols h2, .r-cols h3, .r-cols figure { margin: 0; }
 .r-p { margin-bottom: .9em !important; orphans: 2; widows: 2; text-indent: 1em; }   /* 인쇄본처럼 첫 줄을 한 글자 들인다 */
+/* 오른쪽 끝을 맞춘다. 어절 중간에서도 줄을 바꿔(글자 단위) 남는 자리가 한 글자보다 작으니,
+   그 자리는 띄어쓰기에만 나눠 넣고 글자 사이(자간)는 건드리지 않는다 */
+.r-p, .r-dict { text-align: justify; text-justify: inter-character; word-break: normal; line-break: strict; }
 .r-p b { font-weight: 600; }
 .r-core { margin: 1.5em 0 !important; font-weight: 600; font-size: 1.06em; line-height: 1.8; text-wrap: pretty; break-inside: avoid; }
 .r-dict { margin: 0 0 .35em 1.1em !important; font-size: .86em; line-height: 1.7; color: #3b3830; }

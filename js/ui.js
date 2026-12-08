@@ -476,6 +476,12 @@
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* 설치만 못 할 뿐 */ }); });
   }
   window.addEventListener('appinstalled', function () { installEvt = null; closePin(); note('홈 화면에 두었습니다. 이제 아이콘으로 바로 들어옵니다.'); });
+  /* 아이폰 홈 화면 앱은 사파리와 기억을 따로 쓴다. 앱 정보(manifest)의 시작 주소는 모두 같아서 열쇠가 빠지므로,
+     아이폰에서는 앱 정보를 떼어 지금 주소(#k= 열쇠 포함)가 그대로 홈 화면 앱의 시작 주소가 되게 한다.
+     이름·아이콘·전체 화면은 apple- 머리 태그가 맡는다. */
+  if (isIOS && !standalone && /[#&]k=[0-9a-f]{32}/i.test(location.hash)) {
+    var mf = document.querySelector('link[rel="manifest"]'); if (mf) mf.remove();
+  }
   function canPin() { return !standalone && (isIOS || isAndroid || inKakao || inOtherApp || /[?&]pin\b/.test(location.search)); }
   function copyText(t, b, label) {
     function done() { b.textContent = '복사했습니다'; setTimeout(function () { b.textContent = label; }, 2200); }
@@ -496,8 +502,8 @@
       box.appendChild(el('p', null, '이 앱 안에서 연 화면은 홈 화면에 둘 수 없습니다. 화면 위나 아래의 메뉴에서 ‘다른 브라우저로 열기’를 눌러 주십시오.'));
       acts.appendChild(actBtn('btn-ink', '내 주소 복사', function (b) { copyText(link, b, '내 주소 복사'); }));
     } else if (isIOS) {
-      box.appendChild(steps(['아래쪽(아이패드는 위쪽)의 공유 단추를 누릅니다. 네모에서 화살표가 위로 나오는 모양입니다.', '목록을 내려 ‘홈 화면에 추가’를 고릅니다.', '오른쪽 위의 ‘추가’를 누릅니다.']));
-      box.appendChild(el('p', 'fine', '아이폰은 아이콘으로 처음 열 때 초대 주소를 한 번 더 물을 수 있습니다. 그때 붙여 넣을 수 있게 내 주소를 복사해 두십시오.'));
+      box.appendChild(steps(['사파리 아래쪽(아이패드는 위쪽)의 공유 단추를 누릅니다. 네모에서 화살표가 위로 나오는 모양이고, 보이지 않으면 ⋯ 단추를 먼저 누릅니다.', '목록을 내려 ‘홈 화면에 추가’를 고릅니다.', '‘웹 앱으로 열기’가 보이면 켜 두고, 오른쪽 위의 ‘추가’를 누릅니다.']));
+      box.appendChild(el('p', 'fine', '홈 화면의 알 아이콘을 누르면 주소창 없이 이 우주가 바로 열립니다. 혹시 처음 열 때 초대 주소를 물으면 붙여 넣을 수 있게, 내 주소를 복사해 두십시오.'));
       acts.appendChild(actBtn('btn-ink', '내 주소 복사', function (b) { copyText(link, b, '내 주소 복사'); }));
     } else if (installEvt) {
       box.appendChild(el('p', null, '아래 단추를 누르고 ‘설치’를 고르면 홈 화면에 알 아이콘이 생깁니다.'));
