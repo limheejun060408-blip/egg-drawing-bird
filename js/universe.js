@@ -541,18 +541,18 @@
     }
     if (n.id === meId) drawEgg(n);
   }
-  /* 표시가 있는 행성: 가까이 다가가야 빛 드는 쪽 표면에 작은 하트가 보인다 */
+  /* 표시가 있는 행성: 끝까지 다가가야(거의 최대 확대) 빛 드는 쪽 표면에 아주 작은 하트가 비친다 */
   function drawHeart(x, y, r, ang, f) {
-    var k = clamp((r - 30) / 22, 0, 1); if (k <= 0) return;
-    var h = r * 0.15, cx = x + Math.cos(ang) * r * 0.38, cy = y + Math.sin(ang) * r * 0.38 - h * 0.1;
-    ctx.save(); ctx.globalAlpha *= k * f;
+    var k = clamp((cam.k - 4.6) / 1.1, 0, 1) * clamp((r - 36) / 24, 0, 1); if (k <= 0) return;
+    var h = r * 0.105, cx = x + Math.cos(ang) * r * 0.38, cy = y + Math.sin(ang) * r * 0.38 - h * 0.1;
+    ctx.save(); ctx.globalAlpha *= k * f * 0.85;
     ctx.beginPath();
     ctx.moveTo(cx, cy + h * 0.62);
     ctx.bezierCurveTo(cx - h * 1.05, cy - h * 0.05, cx - h * 0.5, cy - h * 0.9, cx, cy - h * 0.32);
     ctx.bezierCurveTo(cx + h * 0.5, cy - h * 0.9, cx + h * 1.05, cy - h * 0.05, cx, cy + h * 0.62);
-    ctx.shadowColor = 'rgba(255,170,160,.55)'; ctx.shadowBlur = h * 0.9;
-    ctx.fillStyle = 'rgba(255,128,120,.88)'; ctx.fill();
-    ctx.shadowBlur = 0; ctx.lineWidth = Math.max(0.8, h * 0.09); ctx.strokeStyle = 'rgba(255,236,226,.7)'; ctx.stroke();
+    ctx.shadowColor = 'rgba(255,214,214,.3)'; ctx.shadowBlur = h * 0.6;
+    ctx.fillStyle = 'rgba(250,196,200,.72)'; ctx.fill();
+    ctx.shadowBlur = 0; ctx.lineWidth = Math.max(0.6, h * 0.07); ctx.strokeStyle = 'rgba(255,238,236,.4)'; ctx.stroke();
     ctx.restore();
   }
   /* ── 알에서 나온 새 ────────────────────────────────
