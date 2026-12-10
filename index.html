@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://hangeul.pstatic.net" crossorigin>
 <link rel="stylesheet" href="fonts/pretendard/pretendard.css">
 <link rel="stylesheet" href="fonts/hahmlet/hahmlet.css">
-<link rel="stylesheet" href="css/style.css?v=20261211a">
+<link rel="stylesheet" href="css/style.css?v=20261211d">
 </head>
 <body class="is-door">
 
@@ -53,13 +53,15 @@
       <li><canvas class="key key-ring" id="key-ring" aria-hidden="true"></canvas>고리는 감상을 남긴 사람</li>
       <li><svg class="key key-line" viewBox="0 0 34 14" aria-hidden="true"><path d="M2 9c5-4 8 3 14 0s9-5 16-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>선은 책이 건네진 길</li>
     </ul>
+    <button class="legend-guide" id="legend-guide" type="button" hidden aria-haspopup="dialog" aria-controls="guide">이곳에서 할 수 있는 일</button>
   </div>
 </aside>
 
 <nav class="acts" aria-label="할 수 있는 일">
-  <button class="btn btn-main" id="open-book" type="button"><span id="open-book-label">책 펼치기</span></button>
+  <button class="btn btn-main" id="open-book" type="button" aria-describedby="open-book-sub"><span id="open-book-label">책 펼치기</span><small id="open-book-sub">처음부터 읽습니다</small></button>
+  <button class="btn btn-line" id="open-review" type="button" hidden aria-describedby="open-review-sub"><span id="open-review-label">감상 남기기</span><small id="open-review-sub">읽는 중에도 언제든</small></button>
   <button class="btn btn-line" id="open-invite" type="button" aria-describedby="invite-lock">
-    <span>초대장 쓰기</span>
+    <span id="open-invite-label">초대장 쓰기</span>
     <small id="invite-lock">1부를 다 읽으면 열립니다</small>
   </button>
 </nav>
@@ -99,6 +101,15 @@
   <p class="fine">다른 휴대폰이나 컴퓨터에서는 처음 받은 초대 주소로 한 번 더 열면 됩니다.</p>
 </section>
 
+<section class="slip sheet guide" id="guide" hidden role="dialog" aria-modal="true" aria-labelledby="guide-h">
+  <button class="x" type="button" id="guide-x" aria-label="안내 닫기">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11" /></svg>
+  </button>
+  <h2 id="guide-h" tabindex="-1">이곳에서 할 수 있는 일</h2>
+  <p class="lead" id="guide-lead"></p>
+  <div id="guide-body"></div>
+</section>
+
 <section class="slip sheet room" id="room" hidden role="dialog" aria-modal="true" aria-labelledby="room-h">
   <button class="x" type="button" id="room-x" aria-label="지은이의 방 닫기">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11" /></svg>
@@ -109,10 +120,10 @@
 </section>
 
 <section class="slip sheet arms" id="arms" hidden role="dialog" aria-modal="true" aria-labelledby="arms-h">
-  <button class="x" type="button" id="arms-x" aria-label="책의 무기 닫기">
+  <button class="x" type="button" id="arms-x" aria-label="책의 프레임 닫기">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11" /></svg>
   </button>
-  <nav class="arm-nav" aria-label="책의 무기"><ul id="arms-nav"></ul></nav>
+  <nav class="arm-nav" aria-label="책의 프레임"><ul id="arms-nav"></ul></nav>
   <p class="arm-where" id="arms-where"></p>
   <h2 id="arms-h" tabindex="-1"></h2>
   <div id="arms-body"></div>
@@ -207,12 +218,12 @@
 
 <div class="notes" id="notes" aria-live="polite"></div>
 
-<script src="js/config.js?v=20261211a"></script>
-<script src="js/data.js?v=20261211a"></script>
-<script src="js/planets.js?v=20261211a"></script>
-<script src="js/universe.js?v=20261211a"></script>
-<script src="js/source.js?v=20261211a"></script>
-<script src="js/reader.js?v=20261211a"></script>
-<script src="js/ui.js?v=20261211a"></script>
+<script src="js/config.js?v=20261211d"></script>
+<script src="js/data.js?v=20261211d"></script>
+<script src="js/planets.js?v=20261211d"></script>
+<script src="js/universe.js?v=20261211d"></script>
+<script src="js/source.js?v=20261211d"></script>
+<script src="js/reader.js?v=20261211d"></script>
+<script src="js/ui.js?v=20261211d"></script>
 </body>
 </html>

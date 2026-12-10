@@ -125,7 +125,10 @@ button, summary, label, input, a { touch-action: manipulation; }   /* 두 번 �
 .btn-line:hover { border-color: var(--cream); }
 .btn-line[aria-disabled="true"] { border-style: dashed; border-color: rgba(243, 236, 214, .3); color: var(--cream-2); }
 .btn-line[aria-disabled="true"]:hover { border-color: rgba(243, 236, 214, .5); }
-.btn-line:not([aria-disabled="true"]) small { display: none; }
+.btn-main small { color: rgba(34, 32, 28, .74); }
+/* 아래쪽 세 단추: 읽기 → 감상 → 건네기. 단추 밑 작은 글은 언제 누르는지 */
+.acts .btn { min-width: 9.5em; padding-inline: 22px; }
+.acts .btn small { margin-top: 2px; }
 .btn-ink { background: transparent; color: var(--on-paper); border-color: rgba(34, 32, 28, .45); min-height: 42px; padding: 7px 18px; font-size: 14.5px; }
 .btn-ink:hover { border-color: var(--on-paper); background: rgba(34, 32, 28, .05); }
 .btn-demo { background: transparent; color: var(--on-paper); border: 1px dashed rgba(34, 32, 28, .55); min-height: 42px; padding: 7px 16px; font-size: 13.5px; font-weight: 400; white-space: normal; text-align: center; border-radius: 10px; }
@@ -283,6 +286,19 @@ svg { display: block; }
 .pin-steps .fine { margin-top: 14px; }
 .pin-acts { display: grid; gap: 10px; margin-top: 20px; }
 .pin-acts .btn { width: 100%; margin-top: 0; }
+/* ── 이곳에서 할 수 있는 일 ── */
+.guide .lead { margin-top: 10px; }
+.guide h3 { margin: 26px 0 0; padding-top: 16px; border-top: 1px solid var(--paper-rule); font-family: var(--f-display); font-size: 16.5px; font-weight: 560; line-height: 1.4; letter-spacing: -.02em; }
+.guide h3 + p { margin-top: 8px; }
+.guide #guide-body p { font-size: 14.5px; line-height: 1.7; text-wrap: pretty; }
+.guide #guide-body p + p { margin-top: 6px; }
+.guide-act { margin-top: 12px; }
+.guide-act .btn { min-height: 44px; }
+.guide-acts { display: grid; gap: 10px; margin-top: 28px; }
+.guide-acts .btn { width: 100%; margin-top: 0; min-height: 46px; }
+.legend-guide { display: block; width: 100%; margin-top: 12px; padding: 10px 0 0; border: 0; border-top: 1px solid rgba(243, 236, 214, .16); background: none; color: var(--cream); font: inherit; font-size: 12.5px; line-height: 1.4; text-align: left; text-decoration: underline; text-decoration-color: rgba(243, 236, 214, .4); text-underline-offset: 3px; cursor: pointer; }
+.legend-guide:hover { text-decoration-color: currentColor; }
+@media (pointer: coarse) { .legend-guide { min-height: 44px; } }
 /* ── 지은이의 방: 지은이만 여는 기록 ── */
 .room-open { padding-left: 16px; }
 .pin-home:not([hidden]) ~ .room-open { top: calc(var(--edge) + 42px + var(--safe-t)); }
@@ -307,7 +323,7 @@ svg { display: block; }
 .room .fine { margin-top: 12px; }
 .room .room-save { margin-top: 14px; width: 100%; min-height: 46px; }
 
-/* ── 책의 무기: 카드 아래의 무기 이름들과, 눌러서 여는 무기 쪽지 ── */
+/* ── 책의 프레임: 카드 아래의 프레임 이름들과, 눌러서 여는 프레임 쪽지 ── */
 .card-arms { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--paper-rule); }
 .card-arms h3 { font-family: var(--f-display); font-size: 15px; font-weight: 560; line-height: 1.4; letter-spacing: -.02em; }
 .card-arms .muted { margin-top: 2px; font-size: 13px; line-height: 1.55; }
@@ -390,11 +406,14 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
   .legend h2 { display: none; }
   .acts { left: var(--edge); right: var(--edge); transform: none; }
   .is-door .acts, .is-arriving .acts { transform: translateY(6px); }
-  .acts .btn { flex: 1 1 0; padding-inline: 12px; }
-  .view { bottom: calc(var(--edge) + 62px + var(--safe-b)); }
+  .acts { gap: 8px; }
+  .acts .btn { flex: 1 1 0; min-width: 0; min-height: 56px; padding: 8px 6px; font-size: 14.5px; border-radius: 22px; }
+  .acts .btn small { font-size: 11px; white-space: normal; text-align: center; word-break: keep-all; }
+  .view { bottom: calc(var(--edge) + 78px + var(--safe-b)); }
+  .notes { bottom: calc(var(--edge) + 80px + var(--safe-b)); }
   .view #z-in, .view #z-out { display: none; }
   .has-card .view { opacity: 0; pointer-events: none; }   /* 행성 카드가 열리면 단추가 카드 뒤에 겹치지 않게 */
-  .card { left: var(--edge); right: var(--edge); top: auto; bottom: calc(var(--edge) + 62px + var(--safe-b)); width: auto; transform: none !important; max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain; animation: note-in .5s var(--ease); }
+  .card { left: var(--edge); right: var(--edge); top: auto; bottom: calc(var(--edge) + 76px + var(--safe-b)); width: auto; transform: none !important; max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain; animation: note-in .5s var(--ease); }
   .sheet { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 78dvh; padding: 30px 22px calc(22px + var(--safe-b)); border-radius: 12px 12px 0 0; animation-name: sheet-up; }
   /* 아래에서 올라온 종이의 손잡이. 끌어내리면 닫힌다 */
   .sheet::before, .r-toc::before { content: ""; position: absolute; left: 50%; top: 9px; width: 36px; height: 4px; margin-left: -18px; border-radius: 999px; background: rgba(90, 84, 70, .32); }
@@ -411,7 +430,6 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
   .invitation .body { font-size: 15px; }
   .door-go { flex-direction: column; align-items: stretch; gap: 10px; }
   .door-go .fine { text-align: center; }
-  .notes { bottom: calc(var(--edge) + 62px + var(--safe-b)); }
   .demo { width: 216px; }
 }
 

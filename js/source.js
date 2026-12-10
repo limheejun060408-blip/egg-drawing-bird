@@ -29,7 +29,7 @@
     if (r.url) return { kind: 'link', open: !!r.public, text: r.body || '다른 곳에 남긴 글', url: r.url };
     return { kind: 'text', open: !!r.public, text: r.body };
   }
-  /* 무기를 써 본 기록들: [{f, body, url, public}] → {무기 id: 감상과 같은 꼴} */
+  /* 프레임을 써 본 기록들: [{f, body, url, public}] → {프레임 id: 감상과 같은 꼴} */
   function toUses(a) {
     var o = {};
     (a || []).forEach(function (u) { if (u && u.f) o[u.f] = toReview(u); });
@@ -122,7 +122,7 @@
       return rpc('save_review', { p_key: key, p_body: r.body || null, p_url: r.url || null, p_public: !!r.open }).then(toReview);
     },
     /* 읽던 자리와, 머물러 읽은 쪽들(인쇄본 쪽 번호). 서버는 지금까지의 것에 더하기만 한다 */
-    /* 책의 무기 하나를 써 본 기록. 무기마다 하나씩, 다시 남기면 고쳐진다 */
+    /* 책의 프레임 하나를 써 본 기록. 프레임마다 하나씩, 다시 남기면 고쳐진다 */
     saveUse: function (f, r) {
       return rpc('save_use', { p_key: key, p_frame: f, p_body: r.body || null, p_url: r.url || null, p_public: !!r.open }).then(toReview);
     },
@@ -236,7 +236,7 @@
       long_note: '쪽지는 300자까지 적을 수 있습니다.',
       many_marks: '표시가 많이 쌓였습니다. 앞서 남긴 표시를 지운 뒤 다시 남겨 주십시오.',
       not_author: '지은이만 볼 수 있는 기록입니다.',
-      bad_frame: '이 무기에는 아직 기록을 남길 수 없습니다.',
+      bad_frame: '이 프레임에는 아직 기록을 남길 수 없습니다.',
       empty_use: '써 본 일을 적거나, 그 일을 적은 글의 주소를 붙여 주십시오.',
       long_use: '기록은 600자까지 적을 수 있습니다.'
     })[c] || '잠시 문제가 생겼습니다. 다시 해 주십시오.';

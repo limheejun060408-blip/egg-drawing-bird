@@ -12,7 +12,7 @@
   function eul(word) { var c = word.charCodeAt(word.length - 1); return (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0) ? '을' : '를'; }
 
   var body = document.body, card = $('#card'), sheet = $('#invite'), door = $('#door'), closed = $('#closed'), notes = $('#notes'), room = $('#room'), roomBtn = $('#room-open'), arms = $('#arms');
-  /* 책의 무기를 써 본 기록: {사람 id: {무기 id: 감상과 같은 꼴}} */
+  /* 책의 프레임을 써 본 기록: {사람 id: {프레임 id: 감상과 같은 꼴}} */
   var usesBy = {};
   var cardId = null, reviewOpen = false, myProgress = 0, myPlace = 0, rulesShown = false, pendingHatch = false;
   /* 머물러 읽은 쪽들(인쇄본 쪽 번호), 1부의 쪽을 모두 읽었는지, 갸웃한 자리들 */
@@ -158,14 +158,14 @@
     }
     addArms(n, isMe);
   }
-  /* 카드 아래의 '책의 무기': 내 카드에는 모든 무기의 이름을, 남의 카드에는 그 사람이 써 본 무기의 이름만 둔다 */
+  /* 카드 아래의 '책의 프레임': 내 카드에는 모든 프레임의 이름을, 남의 카드에는 그 사람이 써 본 프레임의 이름만 둔다 */
   function addArms(n, isMe) {
     if (guest) return;
     var mine = usesOf(n.id), list = Al.FRAMES.filter(function (f) { return isMe || mine[f.id]; });
     if (!list.length) return;
     var box = el('div', 'card-arms');
-    box.appendChild(el('h3', null, '책의 무기'));
-    box.appendChild(el('p', 'muted', isMe ? '무기를 누르면 쓰임을 보고, 써 본 일을 남길 수 있습니다.' : (n.id === 'author' ? '지은이가' : n.name + ' 님이') + ' 써 본 무기입니다.'));
+    box.appendChild(el('h3', null, '책의 프레임'));
+    box.appendChild(el('p', 'muted', isMe ? '프레임을 누르면 쓰임을 보고, 써 본 일을 남길 수 있습니다.' : (n.id === 'author' ? '지은이가' : n.name + ' 님이') + ' 써 본 프레임입니다.'));
     var ul = el('ul', 'arm-chips');
     list.forEach(function (f) {
       var li = el('li'), b = el('button', 'arm-chip' + (isMe && mine[f.id] ? ' is-used' : ''), f.name); b.type = 'button';
@@ -218,7 +218,7 @@
       busy(ok, true); err.hidden = true;
       S.saveReview({ body: text, url: link, open: open }).then(function (review) {
         U.setReview(n.id, review);
-        reviewOpen = false; renderCard(n); buildList();
+        reviewOpen = false; renderCard(n); buildList(); updateActs();
         note(open ? '감상을 남겼습니다. 당신의 행성에 고리가 생겼습니다.' : '감상을 지은이에게만 남겼습니다. 당신의 행성에 고리가 생겼습니다.');
       }, function (er) { busy(ok, false); err.textContent = S.message(er); err.hidden = false; });
     });
@@ -243,13 +243,37 @@
   };
 
   /* ── 아래쪽 단추들 ────────────────────────────────── */
-  var bookBtn = $('#open-book'), inviteBtn = $('#open-invite');
+  var bookBtn = $('#open-book'), inviteBtn = $('#open-invite'), reviewBtn = $('#open-review');
   function canInvite() { return amAuthor || myPart1; }
+  /* 아래 단추는 읽기 → 감상 → 건네기 차례로 놓는다. 단추 밑 작은 글은 '언제' 누르는지를 말하고,
+     지금 할 차례인 단추 하나만 산호색이다: 읽는 동안은 책, 다 읽고 감상이 없으면 감상, 그다음은 초대장 */
+  function setAct(btn, label, sub, main) {
+    btn.querySelector('span').textContent = label;
+    var s = btn.querySelector('small'); s.textContent = sub || ''; s.hidden = !sub;
+    btn.classList.toggle('btn-main', !!main); btn.classList.toggle('btn-line', !main);
+  }
   function updateActs() {
-    if (guest) { $('#open-book-label').textContent = '프롤로그 읽기'; return; }
-    $('#open-book-label').textContent = amAuthor || myProgress <= 0 ? '책 펼치기' : myProgress >= 1 ? '다시 읽기' : '이어 읽기 · ' + pct(myProgress) + '%';
+    if (guest) {
+      setAct(bookBtn, '프롤로그 읽기', '초대 없이 여기까지', true);
+      setAct(inviteBtn, '받은 초대 열기', '주소를 붙여 넣습니다', false);
+      reviewBtn.hidden = true; return;
+    }
+    var me = U.me(), reviewed = !!(me && me.review), done = myProgress >= 1;
+    setAct(bookBtn, amAuthor || myProgress <= 0 ? '책 펼치기' : done ? '다시 읽기' : '이어 읽기',
+      amAuthor ? '' : myProgress <= 0 ? '처음부터 읽습니다' : done ? '끝까지 읽었습니다' : pct(myProgress) + '%를 읽었습니다',
+      amAuthor || !done);
+    reviewBtn.hidden = amAuthor || !me;
+    setAct(reviewBtn, reviewed ? '감상 고치기' : '감상 남기기', reviewed ? '책의 프레임도 이곳에' : done ? '다 읽은 지금' : '읽는 중에도 언제든', !amAuthor && done && !reviewed);
+    setAct(inviteBtn, '초대장 쓰기', canInvite() ? '한 번에 한 사람에게' : '1부를 다 읽으면 열립니다', !amAuthor && done && reviewed);
     if (canInvite()) inviteBtn.removeAttribute('aria-disabled'); else inviteBtn.setAttribute('aria-disabled', 'true');
   }
+  /* 감상 남기기: 내 행성으로 가서 카드를 연다. 카드에 감상과 책의 프레임이 함께 있다 */
+  reviewBtn.addEventListener('click', function () {
+    if (!U.me()) return;
+    closeInvite(true);
+    U.centerOn(myId, { dur: 500 }); U.select(myId);
+    setTimeout(function () { var w = card.querySelector('.card-acts .btn'); if (w) w.focus({ preventScroll: true }); }, 60);
+  });
   bookBtn.addEventListener('click', function () {
     closeCard(); closeInvite(true);
     Array.prototype.slice.call(notes.querySelectorAll('.note:not(.rules)')).forEach(dismiss);
@@ -421,7 +445,10 @@
     body.classList.add('is-arriving');
     return U.hatch().then(function () {
       body.classList.remove('is-arriving');
-      note('끝까지 읽었습니다. 알을 깨고 나온 새가, 이 책이 시작된 알로 날아갔습니다.', 8000);
+      /* 아직 감상이 없으면 내 행성 카드를 열어 둔다. '감상 남기기'가 바로 앞에 있게 */
+      var me = U.me(), ask = me && !me.review;
+      if (ask) U.select(myId);
+      note('끝까지 읽었습니다. 알을 깨고 나온 새가, 이 책이 시작된 알로 날아갔습니다.' + (ask ? ' 남기고 싶은 말이 있다면 감상으로 남겨 주십시오.' : ''), 9000);
     });
   }
 
@@ -449,12 +476,12 @@
     var fresh = freshOnes(), finished = !amAuthor && myProgress >= 1, hatchNow = finished && !mem('al-hatched');
     if (finished && !hatchNow) U.setHatched();
     if (fresh.length) U.hideFresh(fresh);
-    if (!fresh.length && !hatchNow) { setTimeout(pinHint, 9000); return; }
+    if (!fresh.length && !hatchNow) { laterHint(true); return; }
     setTimeout(function () {
       var chain = Promise.resolve();
       if (fresh.length) chain = chain.then(function () { return playNews(fresh); });
       if (hatchNow) chain = chain.then(function () { return new Promise(function (r) { setTimeout(r, fresh.length ? 2600 : 0); }); }).then(playHatch);
-      chain.then(function () { setTimeout(pinHint, 9000); });
+      chain.then(function () { laterHint(false); });
     }, 1200);
   }
 
@@ -464,6 +491,7 @@
     $('#demo').hidden = !S.demo || guest; body.classList.toggle('is-demo', S.demo && !guest);
     pinBtn.hidden = guest || !canPin();
     roomBtn.hidden = !amAuthor;
+    guideBtn.hidden = guest;
     if (S.demo && !guest && !narrow()) $('#demo').open = true;
   }
   /* 이미 이어진 사람이 다시 왔다 */
@@ -492,10 +520,10 @@
       door.hidden = true;
       U.connect(spec).then(function () {
         settle(); setProgress(0, true);
-        note(world.inviter.name + ' 님과 이어졌습니다. 행성을 눌러 이야기를 보거나, 아래에서 책을 펼 수 있습니다.', 7000);
         mem('al-seen', '[]');
-        setTimeout(pinHint, 7600);
+        /* 선이 그어진 것을 잠깐 보여 준 뒤, 이곳에서 할 수 있는 일을 펼친다 */
         bookBtn.focus({ preventScroll: true });
+        setTimeout(function () { openGuide('arrive'); }, 700);
       });
     }, 620);
   }
@@ -525,8 +553,7 @@
   function enterGuest(r) {
     guest = true; body.classList.add('is-guest');
     door.hidden = true; closed.hidden = true;
-    inviteBtn.querySelector('span').textContent = '받은 초대 열기';
-    inviteBtn.removeAttribute('aria-disabled'); inviteBtn.removeAttribute('aria-describedby');
+    inviteBtn.removeAttribute('aria-disabled');
     $('#z-home').setAttribute('aria-label', '처음 자리로');
     U.home(0); settle();
     if (r.invalid) openClosed('invalid');
@@ -633,6 +660,67 @@
     mem('al-pin-hint', '1');
     note('자주 오시려면 오른쪽 위 ‘홈 화면에 두기’를 눌러 두십시오. 카카오톡에서 초대 주소를 다시 찾지 않아도 됩니다.', 8500);
   }
+  /* ── 이곳에서 할 수 있는 일 ─────────────────────────
+     처음 이어진 순간(그리고 이 안내가 생기기 전에 이어진 사람이 다시 왔을 때) 한 번 연다.
+     '빛깔 읽는 법' 아래에서 언제든 다시 연다 */
+  var guide = $('#guide'), guideBtn = $('#legend-guide');
+  function guideSec(box, title, lines, act) {
+    box.appendChild(el('h3', null, title));
+    lines.forEach(function (t) { if (t) box.appendChild(el('p', null, t)); });
+    if (act) { var a = el('div', 'guide-act'); a.appendChild(act); box.appendChild(a); }
+  }
+  function openGuide(kind) {
+    if (guest) return;
+    closeCard(); if (!sheet.hidden) closeInvite(true); closeLegend();
+    if (!pin.hidden) closePin();
+    mem('al-guide', '1'); if (canPin()) mem('al-pin-hint', '1');   /* 홈 화면에 두기도 이 안내가 함께 알린다 */
+    var box = $('#guide-body'); box.textContent = '';
+    $('#guide-h').textContent = kind === 'arrive' && world && world.inviter ? world.inviter.name + ' 님과 이어졌습니다.' : '이곳에서 할 수 있는 일';
+    $('#guide-lead').textContent = (kind === 'arrive' ? '이곳에서 할 수 있는 일을 적어 둡니다. ' : '') + '이 안내는 ‘빛깔 읽는 법’에서 다시 볼 수 있습니다.';
+    guideSec(box, '책 읽기', [
+      '아래 맨 왼쪽 단추를 누르면 책을 처음부터 끝까지 이곳에서 읽습니다. 이 책은 파일로 나누어 주지 않아서, 읽는 곳은 이곳뿐입니다.',
+      '머물러 읽은 쪽만큼 당신의 행성이 밝아집니다.',
+      '읽다가 고개를 갸웃한 문단은 책 화면 위의 ‘갸웃’으로 지은이에게 남길 수 있습니다.'
+    ]);
+    var pinAct = null;
+    if (canPin()) pinAct = actBtn('btn-ink', '홈 화면에 두기', function () { closeGuide(true); openPin(); });
+    guideSec(box, '다시 들어오는 길', [
+      '가입도 로그인도 없습니다. 받은 초대 주소가 당신의 열쇠입니다.',
+      '노트북이나 패드에서도 같은 주소를 열면, 읽던 자리에서 이어 읽습니다.',
+      canPin() ? '홈 화면에 두면 앱처럼 아이콘 하나로 바로 들어옵니다. 카카오톡에서 주소를 다시 찾지 않아도 됩니다.'
+        : standalone ? '' : '이 화면을 즐겨찾기에 넣어 두면 주소를 다시 찾지 않아도 됩니다.'
+    ], pinAct);
+    var me = U.me();
+    guideSec(box, '감상과 책의 프레임', [
+      '아래 가운데 ‘감상 남기기’나 지도의 당신 행성을 누르면 감상을 남길 수 있습니다. 직접 쓴 글도 되고, 블로그 같은 곳에 쓴 글의 주소도 됩니다.',
+      '이어진 모든 사람에게 보일지, 지은이에게만 보일지 고릅니다. 감상을 남기면 행성에 고리가 생깁니다.',
+      '같은 곳의 ‘책의 프레임’에서는 이 책에 나오는 프레임 아홉 개를 하나씩 펼쳐 보고, 당신이 언제 어떻게 써 봤는지 남깁니다.'
+    ], me && !amAuthor ? actBtn('btn-ink', '내 행성 열기', function () { closeGuide(true); U.select(myId); }) : null);
+    guideSec(box, '건네기', [
+      canInvite() && !amAuthor ? '1부를 다 읽어서, 지금 초대장을 쓸 수 있습니다.' : '1부를 다 읽으면 초대장을 쓸 수 있습니다.',
+      '한 번에 한 사람에게, 이름을 불러 건넵니다. 당신이 건넨 사람은 당신의 행성에서 이어집니다.'
+    ]);
+    var acts = el('div', 'guide-acts');
+    acts.appendChild(actBtn('btn-main', bookBtn.querySelector('span').textContent, function () { closeGuide(true); bookBtn.click(); }));
+    acts.appendChild(actBtn('btn-ink', '지도 둘러보기', function () { closeGuide(); }));
+    box.appendChild(acts);
+    guide.hidden = false; guide.scrollTop = 0; $('#guide-h').focus({ preventScroll: true });
+  }
+  function closeGuide(keepFocus) {
+    if (guide.hidden) return;
+    guide.hidden = true;
+    if (!keepFocus) (guideBtn.offsetParent ? guideBtn : bookBtn).focus({ preventScroll: true });
+  }
+  $('#guide-x').addEventListener('click', function () { closeGuide(); });
+  guideBtn.addEventListener('click', function () { openGuide('again'); });
+  /* 다른 것이 열려 있지 않을 때만 */
+  function quietNow() { return sheet.hidden && card.hidden && pin.hidden && room.hidden && arms.hidden && guide.hidden && !Al.reader.isOpen && !body.classList.contains('is-arriving'); }
+  /* 들어온 뒤의 한 번짜리 안내: 이 안내를 아직 못 본 사람에게는 이 안내를, 본 사람에게는 홈 화면에 두기를 */
+  function laterHint(fast) {
+    var needGuide = !amAuthor && !mem('al-guide');
+    setTimeout(function () { if (needGuide) { if (quietNow()) openGuide('again'); } else pinHint(); }, needGuide ? (fast ? 1600 : 2400) : 9000);
+  }
+
   /* 주소를 잃었거나, 홈 화면 아이콘으로 처음 열었을 때: 초대 주소를 붙여 넣는다 */
   $('#closed-form').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -669,7 +757,7 @@
      ['끝까지 읽은 사람', count(function (m) { return m.progress >= 1; }) + '명'],
      ['감상', (d.reviews || []).length + '개'],
      ['고개를 갸웃한 자리', marks.length + '곳'],
-     ['무기를 써 본 기록', (d.uses || []).length + '개'],
+     ['프레임을 써 본 기록', (d.uses || []).length + '개'],
      ['아직 열리지 않은 초대', (readers.length - joined.length) + '개']].forEach(function (r) {
       var row = el('div'); row.appendChild(el('dt', null, r[0])); row.appendChild(el('dd', null, r[1])); sum.appendChild(row);
     });
@@ -735,9 +823,9 @@
       box.appendChild(ml);
     }
 
-    box.appendChild(el('h3', null, '무기를 써 본 기록'));
+    box.appendChild(el('h3', null, '프레임을 써 본 기록'));
     var us = d.uses || [];
-    if (!us.length) box.appendChild(el('p', 'lead', '아직 남겨진 기록이 없습니다. 독자가 카드의 ‘책의 무기’에서 무기를 눌러 남기면 여기에 모입니다.'));
+    if (!us.length) box.appendChild(el('p', 'lead', '아직 남겨진 기록이 없습니다. 독자가 카드의 ‘책의 프레임’에서 프레임을 눌러 남기면 여기에 모입니다.'));
     else {
       var al = el('ul', 'room-marks');
       Al.FRAMES.forEach(function (fr) {
@@ -770,9 +858,9 @@
   roomBtn.addEventListener('click', openRoom);
   $('#room-x').addEventListener('click', closeRoom);
 
-  /* ── 책의 무기 ────────────────────────────────────────
-     지은이가 책에서 쓴 프레임(무기)마다 자리·쓰임·책에서 다룬 자리를 보이고, 이어진 사람들이 써 본 기록을 모은다.
-     맨 끝에서 읽는 사람에게 묻는다. 카드에서 무기 이름을 눌러 연다(카드는 그 뒤에 남는다) */
+  /* ── 책의 프레임 ────────────────────────────────────────
+     지은이가 책에서 쓴 프레임마다 자리·쓰임·책에서 다룬 자리를 보이고, 이어진 사람들이 써 본 기록을 모은다.
+     맨 끝에서 읽는 사람에게 묻는다. 카드에서 프레임 이름을 눌러 연다(카드는 그 뒤에 남는다) */
   var armsF = null, armsBack = null, armsFirst = null;
   function usesOf(id) { return usesBy[id] || {}; }
   function frameOf(id) { return Al.FRAMES.filter(function (f) { return f.id === id; })[0] || null; }
@@ -799,7 +887,7 @@
       b.addEventListener('click', function () {
         if (f.id === armsF) return;
         var dirty = arms.querySelector('.review-form');
-        if (dirty && dirty.dataset.dirty) { note('쓰던 기록이 있습니다. 남기거나 ‘그만두기’를 누른 뒤에 다른 무기로 옮겨 주십시오.'); return; }
+        if (dirty && dirty.dataset.dirty) { note('쓰던 기록이 있습니다. 남기거나 ‘그만두기’를 누른 뒤에 다른 프레임으로 옮겨 주십시오.'); return; }
         armsF = f.id; armsFirst = null; renderArms(); arms.scrollTop = 0; $('#arms-h').focus({ preventScroll: true });
       });
       li.appendChild(b); nav.appendChild(li);
@@ -853,7 +941,7 @@
     var mine = usesOf(myId)[fr.id] || null;
     var f = el('form', 'review-form'); f.noValidate = true;
     var l1 = el('label', 'field-label', '써 본 일'), ta = document.createElement('textarea'); ta.rows = 4; ta.maxLength = 600;
-    ta.placeholder = '언제, 어떤 자리에서 이 무기를 꺼냈는지, 그때 무엇이 달리 보였는지 적어 주십시오.';
+    ta.placeholder = '언제, 어떤 자리에서 이 프레임을 썼는지, 그때 무엇이 달리 보였는지 적어 주십시오.';
     l1.appendChild(ta);
     var l2 = el('label', 'field-label', '다른 곳에 쓴 글이 있다면 그 주소'), url = document.createElement('input'); url.type = 'url'; url.placeholder = 'https://'; url.inputMode = 'url'; url.maxLength = 500;
     l2.appendChild(url);
@@ -902,7 +990,7 @@
     });
     return f;
   }
-  /* 기록이 바뀐 뒤: 무기 쪽지와, 뒤에 열린 내 카드를 다시 그린다 */
+  /* 기록이 바뀐 뒤: 프레임 쪽지와, 뒤에 열린 내 카드를 다시 그린다 */
   function afterUse() {
     var st = arms.scrollTop; renderArms(); arms.scrollTop = st;
     if (cardId && !card.hidden && !reviewOpen) { var n = U.node(cardId); if (n) renderCard(n); }
@@ -937,6 +1025,7 @@
       if (af && af.dataset.dirty) { note('쓰던 기록이 있습니다. 그만두려면 ‘그만두기’를 눌러 주십시오.'); return; }
       closeArms();
     }
+    else if (!guide.hidden) closeGuide();
     else if (!pin.hidden) closePin(); else if (!room.hidden) closeRoom(); else if (!closed.hidden && guest) closeClosed(); else if (!sheet.hidden) closeInvite();
     else if (!card.hidden) {
       if (rf && rf.dataset.dirty) { note('쓰던 감상이 있습니다. 그만두려면 ‘그만두기’를 눌러 주십시오.'); return; }
@@ -971,6 +1060,7 @@
     else if (n === 'pin') closePin();
     else if (n === 'room') closeRoom();
     else if (n === 'arms') closeArms();
+    else if (n === 'guide') closeGuide();
     else if (n === 'closed') closeClosed();
     else if (n === 'card') closeCard();
   });
@@ -980,17 +1070,17 @@
     new MutationObserver(function () {
       if (name === 'closed' && !guest) return;   /* 문 앞에서 멈춘 화면은 닫을 수 없으니 기록을 쌓지 않는다 */
       if (name === 'arms' && node.hidden && !card.hidden) {
-        /* 카드에서 연 무기 쪽지를 닫으면 카드가 남는다. 뒤로 가기가 이번에는 카드를 닫게 기록을 되돌려 둔다 */
+        /* 카드에서 연 프레임 쪽지를 닫으면 카드가 남는다. 뒤로 가기가 이번에는 카드를 닫게 기록을 되돌려 둔다 */
         if (ovl === 'arms') { try { history.replaceState({ ov: 'card' }, '', location.href); ovl = 'card'; } catch (e) { /* 무시 */ } }
         else pushOv('card');
       }
       else if (node.hidden) dropOv(name); else { pushOv(name); closeLegend(); }
       if (name === 'card') body.classList.toggle('has-card', !node.hidden);
-      scrim.hidden = sheet.hidden && pin.hidden && room.hidden && arms.hidden;
+      scrim.hidden = sheet.hidden && pin.hidden && room.hidden && arms.hidden && guide.hidden;
     }).observe(node, { attributes: true, attributeFilter: ['hidden'] });
   }
-  watch(card, 'card'); watch(sheet, 'invite'); watch(pin, 'pin'); watch(room, 'room'); watch(arms, 'arms'); watch(closed, 'closed');
-  scrim.addEventListener('click', function () { if (!arms.hidden) closeArms(); else if (!pin.hidden) closePin(); else if (!room.hidden) closeRoom(); else if (!sheet.hidden) closeInvite(); });
+  watch(card, 'card'); watch(sheet, 'invite'); watch(pin, 'pin'); watch(room, 'room'); watch(arms, 'arms'); watch(guide, 'guide'); watch(closed, 'closed');
+  scrim.addEventListener('click', function () { if (!arms.hidden) closeArms(); else if (!guide.hidden) closeGuide(); else if (!pin.hidden) closePin(); else if (!room.hidden) closeRoom(); else if (!sheet.hidden) closeInvite(); });
 
   /* 아래에서 올라온 종이(폰)는 손잡이를 끌어내리면 닫힌다 */
   function grip(node, close) {
@@ -1004,12 +1094,12 @@
     }
     g.addEventListener('pointerup', end); g.addEventListener('pointercancel', function () { y0 = null; node.style.transform = ''; });
   }
-  grip(sheet, function () { closeInvite(); }); grip(pin, closePin); grip(room, closeRoom); grip(arms, closeArms);
+  grip(sheet, function () { closeInvite(); }); grip(pin, closePin); grip(room, closeRoom); grip(arms, closeArms); grip(guide, function () { closeGuide(); });
 
   /* 대화 상자 안에서만 Tab이 돈다 */
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Tab' || Al.reader.isOpen) return;
-    var box = [arms, pin, room, sheet, door, closed].filter(function (n) { return !n.hidden; })[0]; if (!box) return;
+    var box = [arms, guide, pin, room, sheet, door, closed].filter(function (n) { return !n.hidden; })[0]; if (!box) return;
     var f = Array.prototype.filter.call(box.querySelectorAll('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])'), function (n) { return !n.disabled && n.offsetParent !== null; });
     if (!f.length) return;
     var first = f[0], last = f[f.length - 1], a = document.activeElement;
