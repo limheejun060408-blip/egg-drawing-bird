@@ -2,7 +2,9 @@
    폰: 원고를 화면에 맞게 다시 흘려 한 쪽씩 넘긴다.
    넓은 화면: 같은 원고를 책 두 쪽 펼침 모양으로 흘린다(세로로 긴 화면은 한 쪽씩).
      인쇄본 PDF를 그대로 보여 주는 길(PRINT)도 남겨 두었다. 지금 PDF는 양쪽 정렬 탓에 띄어쓰기가 벌어진 줄이 많아 꺼 둔다.
-   읽던 자리와 읽은 분량은 모두 인쇄본 쪽 번호(0부터)로 센다. 그래서 폰에서 읽다가 노트북에서 열어도 같은 자리가 펼쳐진다. */
+     (책 함수는 이제 인쇄본 주소를 내주지 않는다. PRINT를 다시 켜려면 책 함수가 book.pdf 주소도 함께 내주게 고쳐야 한다.)
+   읽던 자리와 읽은 분량은 모두 인쇄본 쪽 번호(0부터)로 센다. 그래서 폰에서 읽다가 노트북에서 열어도 같은 자리가 펼쳐진다.
+   초대 없이 들어온 사람에게는 프롤로그까지만 온다. 그 뒤에는 초대받아야 열린다는 쪽 하나가 놓인다. */
 (function () {
   'use strict';
   var Al = window.Al, S = Al.source;
@@ -23,9 +25,13 @@
 
   /* ── 상태 ─────────────────────────────────────────── */
   var opts = null, files = null, book = null, N = 0;
-  var F = -1;             // 여기까지(인쇄본 쪽) 차례로 읽었다
-  var progress = 0;       // (F + 1) / N
+  var read = null, textPg = null;     // 읽은 쪽(인쇄본 쪽마다 0/1), 그 쪽에 글이 있는지
+  var readCount = 0, part1 = false;   // 읽은 쪽 수, 1부의 쪽을 모두 읽었는지
+  var progress = 0;       // 읽은 쪽 수 / N
   var place = 0;          // 지금 펼친 자리(인쇄본 쪽)
+  var guest = false;      // 초대 없이 프롤로그까지만 보는 사람
+  var marks = {};         // 갸웃한 자리: 블록 번호 → { k, pg, quote, note }
+  var PART1 = Al.PART1_LAST;
   var mode = null;        // 'flow'(폰) | 'book'(넓은 화면, 다시 흘림) | 'spread' | 'single'(인쇄본)
   var PRINT = false;      // 넓은 화면에서 인쇄본 PDF를 그대로 보여 줄지
   var cur = 0;            // flow: 화면 쪽 번호, 그 밖: 펼침(또는 쪽) 번호
@@ -35,7 +41,8 @@
   try { var fsv = parseFloat(localStorage.getItem('al-fs')); if (FS.indexOf(fsv) >= 0) fsi = FS.indexOf(fsv); } catch (e) { /* 기본 크기 */ }
 
   /* ── 틀 ───────────────────────────────────────────── */
-  var root, stage, head, where, foot, num, lineRead, lineAt, tocNav, tocList, wait, waitText, waitBar, waitRetry, btnFull, btnToc, btnBack, btnPrev, btnNext, srText, btnSmall, btnBig;
+  var root, stage, head, where, foot, num, lineRead, lineAt, tocNav, tocList, tocFine, wait, waitText, waitBar, waitRetry, btnFull, btnToc, btnBack, btnPrev, btnNext, srText, btnSmall, btnBig;
+  var btnMark, markNav, markLead, markList, markForm, markNote, markErr, markOk, markDel;
   function build() {
     if (root) return;
     root = el('div', 'reader'); root.hidden = true;
@@ -49,7 +56,8 @@
     btnFull = el('button', 'r-tool r-icon'); btnFull.type = 'button'; btnFull.setAttribute('aria-label', '전체 화면'); btnFull.innerHTML = ICON.full;
     btnSmall = el('button', 'r-tool r-fs', '가-'); btnSmall.type = 'button'; btnSmall.setAttribute('aria-label', '글자 작게');
     btnBig = el('button', 'r-tool r-fs', '가+'); btnBig.type = 'button'; btnBig.setAttribute('aria-label', '글자 크게');
-    tools.appendChild(btnSmall); tools.appendChild(btnBig); tools.appendChild(btnToc); tools.appendChild(btnFull);
+    btnMark = el('button', 'r-tool', '갸웃'); btnMark.type = 'button'; btnMark.setAttribute('aria-expanded', 'false'); btnMark.setAttribute('aria-label', '고개를 갸웃한 자리 남기기');
+    tools.appendChild(btnSmall); tools.appendChild(btnBig); tools.appendChild(btnMark); tools.appendChild(btnToc); tools.appendChild(btnFull);
     head.appendChild(btnBack); head.appendChild(where); head.appendChild(tools);
 
     stage = el('div', 'r-stage');
@@ -65,7 +73,24 @@
     tocNav = el('nav', 'r-toc slip'); tocNav.hidden = true; tocNav.setAttribute('aria-label', '차례');
     tocNav.appendChild(el('h2', null, '차례'));
     tocList = el('ol'); tocNav.appendChild(tocList);
-    tocNav.appendChild(el('p', 'fine', '앞질러 펼친 쪽은 읽은 분량에 넣지 않습니다. 차례대로 읽은 만큼 당신의 행성이 밝아집니다.'));
+    tocFine = el('p', 'fine'); tocNav.appendChild(tocFine);
+
+    /* 갸웃한 자리: 읽다가 걸린 문단을 골라 지은이에게 남긴다 */
+    markNav = el('section', 'r-mark slip'); markNav.hidden = true; markNav.setAttribute('aria-label', '고개를 갸웃한 자리');
+    markNav.appendChild(el('h2', null, '고개를 갸웃한 자리'));
+    markLead = el('p', 'lead'); markNav.appendChild(markLead);
+    markForm = el('form', 'review-form'); markForm.noValidate = true;
+    markList = el('div', 'r-mark-list'); markList.setAttribute('role', 'radiogroup'); markList.setAttribute('aria-label', '이 화면의 문단');
+    var ml = el('label', 'field-label', '왜 걸렸는지 적어도 됩니다');
+    markNote = document.createElement('textarea'); markNote.rows = 3; markNote.maxLength = 300; markNote.placeholder = '적지 않고 표시만 해도 됩니다.';
+    ml.appendChild(markNote);
+    markErr = el('p', 'err'); markErr.hidden = true; markErr.setAttribute('role', 'alert');
+    var ma = el('div', 'card-acts'), markNo = el('button', 'btn btn-ink', '그만두기');
+    markOk = el('button', 'btn btn-main btn-small', '남기기'); markOk.type = 'submit';
+    markDel = el('button', 'btn btn-ink', '지우기'); markDel.type = 'button'; markNo.type = 'button';
+    ma.appendChild(markOk); ma.appendChild(markDel); ma.appendChild(markNo);
+    [markList, ml, markErr, ma].forEach(function (n) { markForm.appendChild(n); });
+    markNav.appendChild(markForm);
 
     wait = el('div', 'r-wait'); wait.setAttribute('role', 'status');
     waitText = el('p', null, '책을 펴고 있습니다.');
@@ -75,13 +100,19 @@
 
     srText = el('div', 'sr-only'); srText.setAttribute('aria-live', 'off');
 
-    [head, stage, btnPrev, btnNext, foot, tocNav, wait, srText].forEach(function (n) { root.appendChild(n); });
+    [head, stage, btnPrev, btnNext, foot, tocNav, markNav, wait, srText].forEach(function (n) { root.appendChild(n); });
     document.body.appendChild(root);
 
     btnBack.addEventListener('click', function () { R.close(); });
     btnPrev.addEventListener('click', function () { prev(); });
     btnNext.addEventListener('click', function () { next(); });
     btnToc.addEventListener('click', function () { toggleToc(); });
+    btnMark.addEventListener('click', function () { if (markNav.hidden) openMark(); else closeMark(); });
+    markList.addEventListener('change', syncMark);
+    markNote.addEventListener('input', function () { markErr.hidden = true; });
+    markNo.addEventListener('click', function () { closeMark(); btnMark.focus(); });
+    markDel.addEventListener('click', dropMark);
+    markForm.addEventListener('submit', function (e) { e.preventDefault(); keepMark(); });
     btnSmall.addEventListener('click', function () { setFs(fsi - 1); });
     btnBig.addEventListener('click', function () { setFs(fsi + 1); });
     syncFs();
@@ -136,34 +167,85 @@
   }
   function load() {
     if (loading) return loading;
-    loading = S.book().then(function (f) { files = f; dropOld(); return getFile('book.json', 'json'); })
+    /* 초대 없이 온 사람에게는 책 함수가 프롤로그까지만 추린 본문을 바로 담아 준다(f.book) */
+    loading = S.book().then(function (f) { files = f; dropOld(); return f.book || getFile('book.json', 'json'); })
       .then(function (j) { book = j; N = j.pages; prepBlocks(); return j; });
     loading.catch(function () { loading = null; });
     return loading;
   }
 
   /* ── 읽은 분량 ─────────────────────────────────────
-     한 화면에 머문 시간이 글의 양에 비해 너무 짧으면 읽은 것으로 치지 않는다(2초에서 12초 사이).
-     앞질러 펼친 쪽도 치지 않는다. 지금까지 읽은 자리 바로 다음부터 이어 읽을 때만 늘어난다. */
-  var dwellT = 0, saveT = 0, saved = { place: -1, progress: -1 };
+     머물러 읽은 쪽을 하나하나 센다. 한 화면에 머문 시간이 글의 양에 비해 너무 짧으면 읽은 것으로 치지 않는다(길어야 12초).
+     차례는 따지지 않는다. 앞에서 한 쪽을 빨리 넘겼다고 그 뒤에 읽은 쪽까지 세지 않는 일은 없다.
+     (예전에는 '차례로 이어 읽은 자리'만 셌는데, 한 화면을 빨리 넘기면 그 뒤로 아무리 읽어도 분량이 멈췄다.) */
+  var dwellT = 0, saveT = 0, saved = { place: -1, count: -1 }, endNoted = false;
   function viewed(a, b, chars) {
     clearTimeout(dwellT);
-    if (b <= F) return;
-    var need = clamp(chars * 20, 2000, 12000);
+    if (guest || !read) return;
+    var need = clamp(chars * 20, 350, 12000);
     dwellT = setTimeout(function () {
-      if (!R.isOpen || a > F + 1) return;
-      F = Math.max(F, b);
-      var v = Math.min(1, (F + 1) / N);
-      if (v > progress) { progress = v; if (opts.onProgress) opts.onProgress(progress); drawFoot(); scheduleSave(); }
+      if (!R.isOpen || !read) return;
+      var p, hit = false;
+      for (p = Math.max(0, a); p <= b && p < N; p++) if (textPg[p] && !read[p]) { read[p] = 1; hit = true; }
+      if (hit && recount()) { if (opts.onProgress) opts.onProgress(progress, part1); drawFoot(); scheduleSave(); markHint(); }
     }, need);
   }
+  /* 화면과 인쇄본 쪽은 문단 단위로만 맞물려서, 읽고도 빠지는 쪽이 생긴다. 그런 쪽을 메운다 */
+  function heal() {
+    var p, q, run = [], prev = -1, first = -1;
+    /* 글이 있는 쪽만 놓고 볼 때, 읽은 쪽 바로 앞에 남은 한두 쪽은 읽은 것으로 친다
+       (문단이 새로 시작되지 않는 쪽, 제목 몇 글자뿐인 쪽이 여기에 든다) */
+    for (p = 0; p < N; p++) {
+      if (!textPg[p]) continue;
+      if (first < 0) first = p;
+      if (!read[p]) { run.push(p); continue; }
+      if (run.length <= 2) for (q = 0; q < run.length; q++) read[run[q]] = 1;
+      run = [];
+    }
+    /* 글이 없는 쪽(빈 쪽, 그림만 있는 쪽)은 바로 앞의 글 있는 쪽을 따라간다. 맨 앞의 표지는 첫 글 쪽을 따라간다 */
+    for (p = 0; p < N; p++) {
+      if (textPg[p]) { prev = p; continue; }
+      q = prev < 0 ? first : prev;
+      if (q >= 0 && read[q]) read[p] = 1;
+    }
+  }
+  /* 읽은 쪽을 다시 센다. 달라진 것이 있으면 true */
+  function recount() {
+    heal();
+    var c = 0, p, p1 = N > PART1;
+    for (p = 0; p < N; p++) if (read[p]) c++;
+    for (p = 0; p1 && p <= PART1; p++) if (!read[p]) p1 = false;
+    var v = Math.max(progress, Math.min(1, c / N)), changed = c !== readCount || v !== progress || p1 !== part1;
+    readCount = c; progress = v; part1 = p1;
+    return changed;
+  }
+  function initRead() {
+    var i, pc = book.pc || [], had = 0;
+    read = new Uint8Array(N); textPg = [];
+    for (i = 0; i < N; i++) textPg[i] = pc[i] > 0;
+    (opts.pages || []).forEach(function (p) { if (p >= 0 && p < N && !read[p]) { read[p] = 1; had++; } });
+    marks = {}; (opts.marks || []).forEach(function (m) { if (m && m.k != null) marks[m.k] = m; });
+    readCount = had; part1 = !!opts.part1;
+    saved = { place: place, count: had };
+    if (guest) return;
+    if (recount()) { if (opts.onProgress) opts.onProgress(progress, part1); scheduleSave(); }
+  }
+  function pagesRead() { var a = [], p; for (p = 0; p < N; p++) if (read[p]) a.push(p); return a; }
   function setPlace(pg) { if (pg == null || pg === place) return; place = pg; scheduleSave(); }
   function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(flushSave, 2500); }
   function flushSave() {
     clearTimeout(saveT);
-    if (!opts || (place === saved.place && progress <= saved.progress)) return;
-    saved = { place: place, progress: progress };
-    if (opts.onSave) opts.onSave(place, progress);
+    if (!opts || guest || !read || (place === saved.place && readCount <= saved.count)) return;
+    saved = { place: place, count: readCount };
+    if (opts.onSave) opts.onSave(place, pagesRead(), progress);
+  }
+  /* 갸웃을 남길 수 있다는 것을, 몇 쪽 읽은 뒤에 한 번만 알린다 */
+  function markHint() {
+    if (readCount < 6 || !Al.note) return;
+    try { if (localStorage.getItem('al-mark-hint')) return; localStorage.setItem('al-mark-hint', '1'); } catch (e) { return; }
+    Al.note(mode === 'flow'
+      ? '읽다가 고개를 갸웃한 문단이 있으면, 화면 가운데를 누르고 ‘갸웃’을 눌러 표시해 둘 수 있습니다. 지은이에게만 보입니다.'
+      : '읽다가 고개를 갸웃한 문단이 있으면 위의 ‘갸웃’을 눌러 표시해 둘 수 있습니다. 지은이에게만 보입니다.', 8000);
   }
 
   /* ── 열고 닫기 ─────────────────────────────────────── */
@@ -171,14 +253,17 @@
     if (R.isOpen) return;
     build();
     opts = o || {};
+    guest = !!opts.guest;
     progress = clamp(opts.progress || 0, 0, 1);
     place = Math.max(0, opts.place | 0);
-    saved = { place: place, progress: progress };
+    read = null; readCount = 0; part1 = !!opts.part1; endNoted = false;
+    saved = { place: place, count: 0 };
     lastFocus = document.activeElement;
     root.hidden = false; R.isOpen = true; opening = true;
     document.body.classList.add('is-reading');
     root.classList.add('is-chrome');     // 폰: 처음에는 위 줄을 보여 주고, 쪽을 넘기면 숨긴다(가운데를 누르면 다시)
-    closeToc();
+    root.classList.toggle('is-guest', guest); btnMark.hidden = guest;
+    closePanels();
     var m = pickMode();
     root.dataset.mode = m;
     if (m !== 'flow') goFull();
@@ -188,25 +273,26 @@
   function start() {
     showWait('책을 펴고 있습니다.');
     load().then(function () {
-      F = Math.round(progress * N) - 1;
       place = clamp(place, 0, N - 1);
+      initRead();
       buildToc();
       return setMode(pickMode());
     }).then(hideWait, function (e) {
       showWait(e && e.code === 'no_book' ? '책 파일을 아직 올리지 않았습니다. 지은이가 올리면 이 자리에서 펼쳐집니다.'
         : e && e.code === 'demo' ? '시연용 화면에서는 책을 펴지 않습니다. 초대 주소로 들어오면 이 자리에서 펼쳐집니다.'
         : e && e.code === 'invalid_key' ? '이 주소로는 책을 펼 수 없습니다. 건넨 사람에게 주소를 다시 받아 주십시오.'
-        : '책을 펴지 못했습니다. 잠시 뒤 다시 펴 주십시오.', !(e && (e.code === 'demo' || e.code === 'invalid_key' || e.code === 'no_book')));
+        : e && e.code === 'no_preview' ? '지금은 프롤로그를 펼 수 없습니다. 초대 주소를 받으면 책이 펼쳐집니다.'
+        : '책을 펴지 못했습니다. 잠시 뒤 다시 펴 주십시오.', !(e && /^(demo|invalid_key|no_book|no_preview)$/.test(e.code)));
     });
   }
   R.close = function () {
     if (!R.isOpen) return;
     flushSave(); clearTimeout(dwellT);
     if (fullEl()) exitFull();
-    closeToc();
+    closePanels();
     root.hidden = true; R.isOpen = false;
     document.body.classList.remove('is-reading');
-    if (opts && opts.onClose) opts.onClose(progress);
+    if (opts && opts.onClose) opts.onClose(progress, place);
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   };
   function showWait(t, retry) {
@@ -234,8 +320,8 @@
     }).then(hideWait);
   }
   function flowy() { return mode === 'flow' || mode === 'book'; }
-  function next() { if (flowy()) goFlow(cur + 1); else showUnit(cur + 1); }
-  function prev() { if (flowy()) goFlow(cur - 1); else showUnit(cur - 1); }
+  function next() { closeMark(); if (flowy()) goFlow(cur + 1); else showUnit(cur + 1); }
+  function prev() { closeMark(); if (flowy()) goFlow(cur - 1); else showUnit(cur - 1); }
   function jumpTo(pg) { if (flowy()) goFlow(flowPageOf(pg), true); else showUnit(unitOf(pg), 'jump'); }
 
   /* ── 인쇄본 ───────────────────────────────────────── */
@@ -377,8 +463,22 @@
   var paper = null, paperL = null, paperR = null, win = null;   // win: 글이 보이는 창(밖으로 다음 쪽이 비치지 않게)   // 넓은 화면: 글 뒤에 깔리는 책 두 쪽
   function clean(h) { return String(h || '').replace(/<(?!\/?(b|i)>|br>)[^>]*>/g, ''); }
   function prepBlocks() {
+    /* 프롤로그까지만 온 책: 끝에, 그 뒤는 초대받아야 열린다는 쪽을 하나 놓는다 */
+    if (book.preview && !book.blocks.some(function (b) { return b.t === 'gate'; })) book.blocks.push({ t: 'gate', pg: book.preview });
     blockLen = book.blocks.map(function (b) { return b.h && typeof b.h === 'string' ? b.h.replace(/<[^>]+>/g, '').length : 0; });
     cols = null; flowEls = []; canv = {};
+  }
+  function gateEl() {
+    var e = el('div', 'r-gate'), box = el('div'), acts = el('div', 'r-gate-acts');
+    var go = el('button', 'btn btn-main', '받은 초대 주소로 들어가기'), back = el('button', 'btn btn-ink', '지도로 돌아가기');
+    go.type = back.type = 'button';
+    box.appendChild(el('h2', null, '여기까지가 프롤로그입니다.'));
+    box.appendChild(el('p', null, '다음 쪽부터는 초대받은 사람에게 열립니다.'));
+    box.appendChild(el('p', null, '이 책을 읽은 사람이 당신의 이름을 불러 초대장을 쓰면, 그 사람의 행성에서 당신에게 선이 이어지고 책이 끝까지 펼쳐집니다.'));
+    go.addEventListener('click', function () { var o = opts; R.close(); if (o && o.onGate) o.onGate(); });
+    back.addEventListener('click', function () { R.close(); });
+    acts.appendChild(go); acts.appendChild(back); box.appendChild(acts); e.appendChild(box);
+    return e;
   }
   function blockEl(b) {
     var e;
@@ -398,6 +498,7 @@
         im.alt = b.t === 'cover' ? '앞표지. 「알을 그리는 새」, 임희준 지음.' : b.t === 'back' ? '뒤표지.' : '';
         im.width = b.w; im.height = b.ht; im.style.aspectRatio = b.w + ' / ' + b.ht;
         e.appendChild(im); break;
+      case 'gate': e = gateEl(); break;
       default: e = el('div');
     }
     return e;
@@ -407,6 +508,7 @@
       cols = el('div', 'r-cols'); win = el('div', 'r-win'); win.appendChild(cols);
       flowEls = book.blocks.map(function (b, k) { var e = blockEl(b); e.dataset.k = k; cols.appendChild(e); return e; });
     }
+    paintMarks();
     if (mode === 'book') {
       if (!paper) {
         paper = el('div', 'r-sheet r-paper'); paper.setAttribute('aria-hidden', 'true');
@@ -501,11 +603,12 @@
     cols.style.transform = 'translateX(' + (-p * fW) + 'px)';
     if (!instant && !reduce && stage.animate) stage.animate([{ opacity: 0.25, transform: 'translateX(' + (14 * dir) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: EASE });
     var k0 = pFirst[p], k1 = pLast[p], B = book.blocks;
-    var startsHere = bFirst[k0] === p;
-    var a = k0 === 0 ? 0 : startsHere ? B[k0 - 1].pg : B[k0].pg;   // 빈 쪽·그림 바탕 쪽을 건너도 이어지도록
     var chars = 0; for (var k = k0; k <= k1; k++) chars += blockLen[k];
     setPlace(B[k0].pg);
-    viewed(Math.min(a, B[k0].pg), B[k1].pg, Math.min(chars, 900));
+    viewed(B[k0].pg, B[k1].pg, Math.min(chars, 900));
+    if (!guest && p === fPages - 1 && progress >= 0.9 && progress < 1 && !endNoted && Al.note) {
+      endNoted = true; Al.note('아직 머물러 읽지 않은 쪽이 있습니다. 차례에서 점이 찍히지 않은 곳을 펴 보십시오.', 7000);
+    }
     var tone = '', tones = ['', '']; for (var j = k0; j <= k1; j++) {
       var tj = B[j].t === 'part' ? 'navy' : B[j].t === 'jang' ? 'cream' : (B[j].t === 'cover' || B[j].t === 'back') && mode === 'book' ? 'bare' : '';
       if (!tj) continue;
@@ -516,9 +619,13 @@
       root.dataset.tone = '';
       paperL.dataset.tone = tones[0]; paperR.dataset.tone = tones[1];
     } else root.dataset.tone = tone;
-    drawFoot(); drawWhere(B[k0].pg); loadImgs(p);
+    drawFoot(); drawWhere(B[k0].t === 'gate' ? -1 : B[k0].pg); loadImgs(p);
     btnPrev.disabled = p === 0; btnNext.disabled = p === fPages - 1;
-    flowEls.forEach(function (e, k) { var on = k >= k0 && k <= k1; if (on) e.removeAttribute('aria-hidden'); else e.setAttribute('aria-hidden', 'true'); });
+    flowEls.forEach(function (e, k) {
+      var on = k >= k0 && k <= k1; if (on) e.removeAttribute('aria-hidden'); else e.setAttribute('aria-hidden', 'true');
+      /* 화면 밖에 있는 문턱 쪽의 단추에 Tab이 닿으면 본문이 통째로 밀린다 */
+      if (B[k].t === 'gate') Array.prototype.forEach.call(e.querySelectorAll('button'), function (b) { b.tabIndex = on ? 0 : -1; });
+    });
   }
   function loadImgs(p) {
     for (var q = Math.max(0, p - 1); q <= Math.min(fPages - 1, p + 2); q++) {
@@ -557,23 +664,36 @@
   }
 
   /* ── 차례 ─────────────────────────────────────────── */
+  var tocRows = [];   // 차례의 줄마다: { li, b, sr, a, z } (a~z: 그 줄이 맡은 인쇄본 쪽)
   function buildToc() {
-    tocList.textContent = '';
-    book.toc.forEach(function (t) {
-      var li = el('li', 'lv' + t.lv), b = el('button', null, t.x); b.type = 'button'; b.dataset.pg = t.pg;
-      b.addEventListener('click', function () { closeToc(); jumpTo(t.pg); });
+    var cut = guest ? book.preview || 0 : 0, T = book.toc;
+    tocList.textContent = ''; tocRows = [];
+    T.forEach(function (t, i) {
+      var li = el('li', 'lv' + t.lv), b = el('button', null, t.x), sr = el('span', 'sr-only'), locked = cut > 0 && t.pg >= cut, z = N - 1, j;
+      b.type = 'button';
+      for (j = i + 1; j < T.length; j++) if (T[j].lv <= t.lv) { z = T[j].pg - 1; break; }   // 다음 같은 층(또는 더 큰 묶음)의 앞 쪽까지
+      if (locked) { li.classList.add('is-locked'); sr.textContent = ', 초대받은 사람에게 열립니다'; }
+      b.appendChild(sr);
+      b.addEventListener('click', function () { closeToc(); jumpTo(locked ? cut : t.pg); });
       li.appendChild(b); tocList.appendChild(li);
+      tocRows.push({ li: li, b: b, sr: sr, a: t.pg, z: z, locked: locked });
     });
+    tocFine.textContent = guest
+      ? '프롤로그까지 펼쳐 볼 수 있습니다. 그 뒤는 초대받은 사람에게 열립니다.'
+      : '머물러 읽은 쪽을 읽은 분량에 넣습니다. 차례와 상관없이, 읽은 만큼 당신의 행성이 밝아집니다. 점이 찍힌 곳은 다 읽은 곳입니다.';
   }
   function tocAt(pg, maxLv) {
     var hit = null; book.toc.forEach(function (t) { if (t.pg <= pg && t.lv <= maxLv) hit = t; }); return hit;
   }
   function toggleToc() { if (tocNav.hidden) openToc(); else closeToc(); }
   function openToc() {
-    var now = tocAt(place, 2);
-    Array.prototype.forEach.call(tocList.querySelectorAll('button'), function (b) {
-      var on = now && +b.dataset.pg === now.pg && b.textContent === now.x;
-      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    var now = book.toc.indexOf(tocAt(place, 2));
+    closeMark();
+    tocRows.forEach(function (r, i) {
+      if (i === now) r.b.setAttribute('aria-current', 'true'); else r.b.removeAttribute('aria-current');
+      if (r.locked || guest || !read) return;
+      var done = true, p; for (p = r.a; p <= r.z; p++) if (!read[p]) { done = false; break; }
+      r.li.classList.toggle('is-read', done); r.sr.textContent = done ? ', 다 읽음' : '';
     });
     tocNav.hidden = false; btnToc.setAttribute('aria-expanded', 'true'); root.classList.add('is-toc');
     var c = tocList.querySelector('[aria-current]') || tocList.querySelector('button');
@@ -582,6 +702,71 @@
   function closeToc() {
     if (!tocNav || tocNav.hidden) return;
     tocNav.hidden = true; btnToc.setAttribute('aria-expanded', 'false'); root.classList.remove('is-toc');
+  }
+
+  /* ── 고개를 갸웃한 자리 ───────────────────────────────
+     읽다가 걸린 문단을 골라 지은이에게 남긴다(쪽지는 적어도 되고 안 적어도 된다). 남긴 사람과 지은이만 본다.
+     문단은 블록 번호와 첫머리 글로 기억한다. 책을 고쳐 번호가 밀리면 첫머리가 맞지 않는 표시는 그리지 않는다. */
+  var relayoutLater = false;
+  function textOf(k) { return flowEls[k] ? flowEls[k].textContent.replace(/\s+/g, ' ').trim() : ''; }
+  function markOn(k) { var m = marks[k]; return !!(m && m.quote && textOf(k).indexOf(m.quote) === 0); }
+  function paintMarks() { flowEls.forEach(function (e, k) { e.classList.toggle('is-mark', markOn(k)); }); }
+  function chosenMark() { var r = markList.querySelector('input:checked'); return r ? +r.value : null; }
+  function syncMark() {
+    var k = chosenMark(), on = k != null && markOn(k);
+    markNote.value = on && marks[k].note ? marks[k].note : '';
+    markDel.hidden = !on; markOk.textContent = on ? '고쳐 남기기' : '남기기'; markErr.hidden = true;
+  }
+  function openMark() {
+    if (guest || !book || !flowy() || !wait.hidden) return;
+    var ks = [], k, pre = null;
+    for (k = pFirst[cur]; k <= pLast[cur]; k++) if (/^(p|core|dict)$/.test(book.blocks[k].t) && blockLen[k] > 0) ks.push(k);
+    closeToc();
+    markList.textContent = '';
+    ks.forEach(function (k) {
+      var l = el('label', 'radio'), r = document.createElement('input'), t = textOf(k);
+      r.type = 'radio'; r.name = 'r-mark'; r.value = k;
+      /* 앞 화면에서 이어진 문단은 이 화면에 보이는 끝머리로, 나머지는 첫머리로 알아보게 한다 */
+      l.appendChild(r); l.appendChild(el('span', null, t.length <= 30 ? t : bFirst[k] < cur ? '…' + t.slice(-28) : t.slice(0, 29) + '…'));
+      if (markOn(k)) { l.classList.add('is-on'); l.appendChild(el('span', 'sr-only', ', 표시해 둠')); if (pre == null) pre = r; }
+      markList.appendChild(l);
+    });
+    markLead.textContent = ks.length ? '읽다가 고개를 갸웃한 문단을 골라 주십시오. 지은이에게만 보입니다.' : '이 화면에는 표시할 문단이 없습니다. 글이 있는 쪽에서 다시 눌러 주십시오.';
+    markForm.hidden = !ks.length;
+    if (!pre && ks.length === 1) pre = markList.querySelector('input');
+    if (pre) pre.checked = true;
+    syncMark(); busyMark(false);
+    markNav.hidden = false; btnMark.setAttribute('aria-expanded', 'true'); root.classList.add('is-toc');
+    var f = pre || markList.querySelector('input') || btnMark;
+    f.focus({ preventScroll: true });
+  }
+  function closeMark() {
+    if (!markNav || markNav.hidden) return;
+    markNav.hidden = true; btnMark.setAttribute('aria-expanded', 'false'); root.classList.remove('is-toc');
+    if (relayoutLater) { relayoutLater = false; relayout(); }
+  }
+  function closePanels() { closeToc(); closeMark(); }
+  function panelOpen() { return !!(tocNav && markNav && (!tocNav.hidden || !markNav.hidden)); }
+  function busyMark(on) { markOk.disabled = markDel.disabled = on; markOk.setAttribute('aria-busy', on ? 'true' : 'false'); }
+  function failMark(e) { busyMark(false); markErr.textContent = S.message(e); markErr.hidden = false; }
+  function keepMark() {
+    var k = chosenMark(), note = markNote.value.trim(), m;
+    if (k == null) { markErr.textContent = '표시할 문단을 하나 골라 주십시오.'; markErr.hidden = false; return; }
+    if (!opts.onMark) return;
+    m = { k: k, pg: book.blocks[k].pg, quote: textOf(k).slice(0, 60), note: note || null, ver: files.ver };
+    busyMark(true);
+    opts.onMark(m).then(function () {
+      marks[k] = m; paintMarks(); closeMark(); btnMark.focus({ preventScroll: true });
+      if (Al.note) Al.note('고개를 갸웃한 자리를 지은이에게 남겼습니다.');
+    }, failMark);
+  }
+  function dropMark() {
+    var k = chosenMark(); if (k == null || !opts.onUnmark) return;
+    busyMark(true);
+    opts.onUnmark(k).then(function () {
+      delete marks[k]; paintMarks(); closeMark(); btnMark.focus({ preventScroll: true });
+      if (Al.note) Al.note('표시를 지웠습니다.');
+    }, failMark);
   }
 
   /* ── 아래 줄과 위 머리 ────────────────────────────── */
@@ -595,7 +780,7 @@
     num.textContent = label;
     lineRead.style.transform = 'scaleX(' + progress.toFixed(4) + ')';
     lineAt.style.left = (N > 1 ? (place / (N - 1)) * 100 : 0).toFixed(2) + '%';
-    foot.title = Math.round(progress * 100) + '% 읽음';
+    foot.title = guest ? '' : Math.round(progress * 100) + '% 읽음';
   }
   function drawWhere(pg) { var t = tocAt(pg, 1); where.textContent = t ? t.x : '알을 그리는 새'; }
   /* 화면 읽기 프로그램을 위해: 인쇄본 쪽은 그림이라, 그 쪽의 글을 따로 둔다 */
@@ -637,10 +822,11 @@
     stage.addEventListener('pointerup', function (e) {
       if (!down) return; down = false;
       if (!book || !wait.hidden) return;
+      if (panelOpen()) { closePanels(); return; }   // 차례나 갸웃 쪽지가 열려 있으면, 본문을 건드리는 손짓은 그것을 닫기만 한다
       var dx = e.clientX - sx, dy = e.clientY - sy, W = stage.clientWidth;
       if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.3) { if (dx < 0) next(); else prev(); return; }
       if (Math.abs(dx) > 10 || Math.abs(dy) > 10 || Date.now() - st > 600) return;
-      if (!tocNav.hidden) { closeToc(); return; }
+      if (e.target && e.target.closest && e.target.closest('.r-gate button')) return;   // 문턱 쪽의 단추는 단추가 맡는다
       var r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / W;
       if (mode === 'flow') {
         if (x < 0.3) prev(); else if (x > 0.7) next(); else root.classList.toggle('is-chrome');
@@ -651,7 +837,7 @@
     });
     var acc = 0, lock = 0;
     stage.addEventListener('wheel', function (e) {
-      if (mode === 'flow' || !book) return;
+      if (mode === 'flow' || !book || panelOpen()) return;
       e.preventDefault();
       if (Date.now() < lock) return;
       acc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
@@ -659,9 +845,14 @@
     }, { passive: false });
     document.addEventListener('keydown', function (e) {
       if (!R.isOpen) return;
-      if (e.key === 'Escape') { e.preventDefault(); if (!tocNav.hidden) { closeToc(); btnToc.focus(); } else R.close(); return; }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (!tocNav.hidden) { closeToc(); btnToc.focus(); } else if (!markNav.hidden) { closeMark(); btnMark.focus(); } else R.close();
+        return;
+      }
       if (e.key === 'Tab') { trap(e); return; }
-      if (!book || !wait.hidden || !tocNav.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (!book || !wait.hidden || panelOpen() || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target && e.target.closest && e.target.closest('.r-gate button') && e.key === ' ') return;   // 단추 위의 사이띄개는 단추를 누른다
       if (/^(ArrowRight|PageDown)$/.test(e.key) || (e.key === ' ' && !e.shiftKey)) { e.preventDefault(); next(); }
       else if (/^(ArrowLeft|PageUp)$/.test(e.key) || (e.key === ' ' && e.shiftKey)) { e.preventDefault(); prev(); }
       else if (e.key === 'Home') { e.preventDefault(); jumpTo(0); }
@@ -672,7 +863,7 @@
     window.addEventListener('pagehide', function () { if (R.isOpen) flushSave(); });
   }
   function trap(e) {
-    var f = Array.prototype.filter.call(root.querySelectorAll('button, [href], input'), function (n) { return !n.disabled && n.offsetParent !== null; });
+    var f = Array.prototype.filter.call(root.querySelectorAll('button, [href], input, textarea'), function (n) { return !n.disabled && n.tabIndex >= 0 && n.offsetParent !== null; });
     if (!f.length) return;
     var first = f[0], last = f[f.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -681,6 +872,8 @@
   }
   function relayout() {
     if (!R.isOpen || !book || !wait.hidden) return;
+    /* 쪽지를 적는 동안(폰 자판이 오르내리며 화면 크기가 바뀐다)에는 본문을 다시 짜지 않고, 닫을 때 한 번에 짠다 */
+    if (markNav && !markNav.hidden) { relayoutLater = true; return; }
     var m = pickMode();
     if (m !== mode) { setMode(m); return; }
     if (flowy()) { layoutFlow(); cur = -1; goFlow(flowPageOf(place), true); }

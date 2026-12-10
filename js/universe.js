@@ -15,7 +15,7 @@
   var cam = { x: 0, y: 0, z: 0, k: 1, ox: 0, oy: 0, yaw: 0, pitch: 0, zf: 0 };
   var nodes = [], byId = {}, pending = [], ghost = null;
   var meId = null, selectedId = null, hoverId = null, locked = false;
-  var anims = [], camAnim = null, viewAnim = null, stars = [], running = false;
+  var anims = [], camAnim = null, viewAnim = null, stars = [], running = false, paused = false, raf = 0;
   var K_MIN = 0.32, K_MAX = 6, STAR_R = 30, EGG = 2.15;
   var FOCAL = 1400, NEAR = 40, PITCH0 = -0.5, PITCH_MAX = 1.42;
   var solid = true;           // 입체로 보는 중인가
@@ -270,13 +270,15 @@
     shiftCam(a / cam.k - a / k, b / cam.k - b / k); cam.k = k;
   }
   function dist3(a, b) { var dz = ((a.z || 0) - (b.z || 0)) * cam.zf; return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + dz * dz); }
+  /* c를 가운데 두고 우주 전체가 한눈에 들어오는 배율 */
+  function fitK(c) {
+    var far = 160; nodes.concat(pending).forEach(function (n) { far = Math.max(far, dist3(n, c) + 50); });
+    return clamp((Math.min(W, H) * 0.46) / far, K_MIN, 1.15);
+  }
   /* 내 행성과 나를 건넨 사람이 한 화면에 들어오는 배율 */
   function homeK() {
     var me = byId[meId]; if (!me) return 1.15;
-    if (me.id === 'author') {   /* 지은이는 우주 전체가 한눈에 들어오게 */
-      var far = 160; nodes.concat(pending).forEach(function (n) { far = Math.max(far, dist3(n, me) + 50); });
-      return clamp((Math.min(W, H) * 0.46) / far, K_MIN, 1.15);
-    }
+    if (me.id === 'author') return fitK(me);   /* 지은이는 우주 전체가 한눈에 들어오게 */
     var p = byId[me.parent], d = p ? dist3(me, p) : 130;
     return clamp((Math.min(W, H) * 0.36) / d, 0.9, 1.75);
   }
@@ -469,7 +471,7 @@
     }
     for (i = 0; i < nodes.length; i++) {
       n = nodes[i]; if (n.id === 'author') continue;
-      if (!(n.appear >= 0.95 && onScreen(n, 120))) { n.lv = 0; n.lb = 0; continue; }
+      if (!n.name || !(n.appear >= 0.95 && onScreen(n, 120))) { n.lv = 0; n.lb = 0; continue; }   /* 이름이 오지 않은 행성(둘러보는 사람의 화면)은 이름표가 없다 */
       s = n.ps; strong = n.id === meId || n.id === selectedId || n.id === hoverId;
       n.lb = strong ? 1 : clamp((s - 0.62) / 0.3, 0, 1) * (0.62 + 0.38 * n.progress) * fog(n.pd);
       below = n.id === meId ? n.r * EGG * 1.12 : n.r + (n.review ? n.r * 0.5 : 0);
@@ -654,9 +656,12 @@
     ctx.beginPath(); ctx.arc(x, y, 16.5 * s, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
   }
 
+  /* 그리기를 켜고 끈다. 끌 때 예약해 둔 다음 장면도 거둬, 곧바로 다시 켜도 그리기가 두 겹으로 돌지 않는다 */
+  function go() { if (running) return; running = true; lastNow = 0; raf = requestAnimationFrame(frame); }
+  function halt() { running = false; cancelAnimationFrame(raf); }
   function frame(now) {
     if (!running) return;
-    requestAnimationFrame(frame);
+    raf = requestAnimationFrame(frame);
     var i, a, u, dt = lastNow ? Math.min(64, now - lastNow) : 16, f;
     lastNow = now;
     for (i = anims.length - 1; i >= 0; i--) {
@@ -783,7 +788,7 @@
     });
     window.addEventListener('resize', resize);
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) running = false; else if (!running) { running = true; lastNow = 0; requestAnimationFrame(frame); }
+      if (document.hidden) halt(); else if (!paused) go();
     });
   }
 
@@ -797,7 +802,7 @@
     layout(); bind();
     if (solid) { cam.pitch = PITCH0; cam.zf = 1; }
     Al.REL_ORDER.forEach(function (t) { for (var v = 0; v < P.VARIANTS; v++) P.get(t, v); });
-    running = true; requestAnimationFrame(frame);
+    go();
     loadNameFont();
   };
   /* 지도 위 이름 글자. 글꼴은 쓰인 글자만큼 나눠 받으므로, 이름이 바뀌면 그 글자들을 미리 받아 둔다 */
@@ -830,7 +835,14 @@
     var me = byId[meId] || byId[focus] || byId.author, p = byId[me.parent];
     if (dur == null) dur = 900;
     if (solid) viewTo(p ? faceYaw(p, me) : cam.yaw, PITCH0, 1, dur);
-    return camTo(me.x, me.y, me.z, homeK(), dur);
+    /* 내 행성이 없는 사람(초대 없이 둘러보는 사람)은 알을 가운데 두고 우주 전체를 본다 */
+    return camTo(me.x, me.y, me.z, !byId[meId] && !focus ? fitK(me) : homeK(), dur);
+  };
+  /* 책을 읽는 동안에는 가려진 우주를 그리지 않는다(폰의 배터리와 발열). 책을 덮으면 다시 그린다 */
+  U.pause = function () { paused = true; halt(); };
+  U.resume = function () {
+    paused = false;
+    if (!document.hidden && cv) { idleAt = performance.now(); go(); }
   };
   U.centerOn = function (id, o) { o = o || {}; var n = U.node(id); if (!n) return Promise.resolve(); return camTo(n.x, n.y, n.z || 0, o.k || cam.k, o.dur == null ? 700 : o.dur, null, o.ox, o.oy); };
   U.setOffset = function (ox, oy, dur) { var me = byId[meId]; return camTo(me ? me.x : cam.x, me ? me.y : cam.y, me ? me.z : cam.z, cam.k, dur == null ? 600 : dur, null, ox, oy); };
